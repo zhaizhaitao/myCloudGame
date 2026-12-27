@@ -1,0 +1,6 @@
+.audio-tools/
+*.wav
+*.dat
+*.zip
+*.png
+.env*
