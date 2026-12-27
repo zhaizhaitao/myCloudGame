@@ -1,8 +1,6 @@
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),os=require("node:os"),crypto=require("node:crypto")
 const nics=Object.values(os.networkInterfaces()).flat().filter(v=>v.family==="IPv4"&&!v.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(v.address))
 const cloud=process.env.TIDAL_CLOUD==="1"
-const password=process.env.TIDAL_ACCESS_PASSWORD
-if(cloud&&(!password||password.length<16))throw Error("Set TIDAL_ACCESS_PASSWORD to at least 16 characters.")
 const ip=cloud?"0.0.0.0":process.argv[2]||nics.at(-1)?.address||'127.0.0.1',port=Number(cloud?(process.env.PORT||8080):(process.argv[3]||8787))
 const nic=nics.find(v=>v.address===ip)
 if(!cloud&&!nic&&ip!=='127.0.0.1')throw Error('Use an address on the private LAN.')
@@ -31,7 +29,7 @@ function state(s,old){
 }
 function api(d){
  clean()
- if(d.op==='list')return {rooms:[...rooms.values()].map(r=>({id:r.id,duel:r.duel,count:r.people.size}))}
+ if(d.op==='list')return {rooms:cloud?[]:[...rooms.values()].map(r=>({id:r.id,duel:r.duel,count:r.people.size}))}
  let r=rooms.get(d.id)
  if(d.op==='create'){
  if(rooms.size>=24)return {error:'大厅已满'}
@@ -81,13 +79,7 @@ http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('X-Frame-Options','DENY')
- if(cloud){
- const supplied=Buffer.from(req.headers.authorization||'')
- const required=Buffer.from('Basic '+Buffer.from('pilot:'+password).toString('base64'))
- if(supplied.length!==required.length||!crypto.timingSafeEqual(supplied,required)){
- res.writeHead(401,{'WWW-Authenticate':'Basic realm="Tidal"'});return res.end('Authentication required')
- }
- }else if(!local(req.socket.remoteAddress)||req.headers.host!==ip+':'+port){res.writeHead(403);return res.end()}
+ if(!cloud&&(!local(req.socket.remoteAddress)||req.headers.host!==ip+':'+port)){res.writeHead(403);return res.end()}
  try{
  if(req.method==='GET'&&req.url==='/'){res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(path.join(__dirname,'tidal.html')))}
  if(req.method!=='POST'||req.url!=='/room'||(cloud?req.headers['sec-fetch-site']!=='same-origin':req.headers.origin!==('http://'+ip+':'+port))||req.headers['content-type']!=='application/json'){res.writeHead(404);return res.end()}

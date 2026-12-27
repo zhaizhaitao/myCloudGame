@@ -212,7 +212,9 @@ function aimStick(e){
  if(e.pointerId!==joyId)return
  let b=stick.getBoundingClientRect(),dx=gameX(e)-(turned?b.top:b.left)-b.width/2,dy=gameY(e)-(turned?innerWidth-b.right:b.top)-b.height/2,r=b.width*.36,f=Math.max(r,hypot(dx,dy))
  joyX=dx/f;joyY=dy/f
- knob.style.transform='translate('+joyX*r+'px,'+joyY*r+'px)'
+ const visualRadius=b.width*.78
+ const visualScale=Math.min(1,visualRadius/(hypot(dx,dy)||1))
+ knob.style.transform='translate('+dx*visualScale+'px,'+dy*visualScale+'px)'
 }
 stick.onpointerdown=e=>{if(joyId!=null||wreck)return;joyId=e.pointerId;stick.setPointerCapture(joyId);aimStick(e)}
 stick.onpointermove=aimStick
@@ -546,7 +548,8 @@ tools.insertBefore(saveBuild,discardBuild)
 btn('⊹　适应全船',resize)
 let rot=btn('',()=>{dir=(dir+1)%4;ui()})
 let net=null,peers=[],sending=false,lastNet=0,packetNo=0,actions=[],roomPorts=new Map(),netDamage=new Map(),sharedClock=0,updatedAt=0
-const lobbyBtn=btn('◉　局域网联机',()=>{lobby.showModal();dialogState()})
+const lobbyLabel=location.protocol==='https:'?'在线联机':'局域网联机'
+const lobbyBtn=btn('◉　'+lobbyLabel,()=>{lobby.showModal();dialogState()})
 tools.insertBefore(lobbyBtn,buttons[0])
 const served=location.protocol==='http:'||location.protocol==='https:'
 async function requestRoom(data){
@@ -558,7 +561,7 @@ async function requestRoom(data){
  }finally{clearTimeout(timer)}
 }
 function resetRoom(){
- net=null;peers=[];actions=[];roomPorts.clear();netDamage.clear();roomStamp.hidden=true;lobbyBtn.textContent='◉　局域网联机'
+ net=null;peers=[];actions=[];roomPorts.clear();netDamage.clear();roomStamp.hidden=true;lobbyBtn.textContent='◉　'+lobbyLabel
 }
 function teamLabel(team){return team===2?'红队':'蓝队'}
 function roomTitle(){return net.id+' · '+(net.duel?teamLabel(net.team):'合作')+' P'+net.seat+' · '+(peers.length+1)+'/5'}
@@ -570,7 +573,7 @@ async function dialogState(){
  try{
  let res=await requestRoom({op:'list'})
  listRooms.replaceChildren()
- if(!res.rooms.length)listRooms.textContent='暂无房间，可在上方创建'
+ if(!res.rooms.length)listRooms.textContent='暂无公开房间，可创建或输入房间号'
  for(let r of res.rooms){
  let b=document.createElement('button');b.textContent=r.id+'　'+(r.duel?'对抗':'合作')+'　'+r.count+'/5';b.disabled=r.count>=5;b.onclick=()=>connectRoom('join',r.id);listRooms.append(b)
  }
