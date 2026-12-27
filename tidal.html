@@ -104,6 +104,10 @@ body.turned{position:fixed;left:0;top:0;width:var(--wideW);height:var(--wideH);t
 .turned #pad #returnBtn{left:calc(max(6px,env(safe-area-inset-top)) + 46px)}
 .turned.flying #landscape{left:calc(max(6px,env(safe-area-inset-top)) + 115px)}
 @media(max-width:360px){.touch:not(.turned):not(.flying) #landscape{bottom:62px;right:8px;left:auto;transform:none}.touch:not(.turned):not(.flying) aside{bottom:104px}}
+
+#gameMenu{width:min(440px,92vw);max-height:90vh;padding:24px;background:#0a2033;color:#ecfbff;border:1px solid #4c918c;border-radius:14px}
+#gameMenu::backdrop{background:#020a15c9}#gameMenu section{position:static}#gameMenu label{display:grid;grid-template-columns:7em 1fr 3em;gap:8px;align-items:center;margin:15px 0}#gameMenu output{text-align:right}
+#menuAccess{position:absolute;top:9px;left:205px;z-index:7;width:auto;margin:0;padding:8px 12px}.touch:not(.flying) #menuAccess{top:auto;bottom:57px;left:auto;right:12px}
 </style>
 <canvas id="sky"></canvas><button id="landscape" aria-label="切换横屏模式">↻ 横屏</button>
 <div hidden id="atlas"><canvas id="atlasCanvas"></canvas>
@@ -116,7 +120,14 @@ body.turned{position:fixed;left:0;top:0;width:var(--wideW);height:var(--wideH);t
 <div id="msg"></div><footer><span id="help"></span><button id="go"></button></footer>
 <div id="pad"><div id="stick"><div id="knob"></div></div><button id="brake">制动</button><button id="returnBtn">返航</button><div id="weapons"></div></div>
 <div id="zoomPad"><button id="plus">＋</button><button id="minus">−</button></div>
-<dialog id="lobby" style="width:min(92vw,440px);max-height:88vh;background:#0a2033;color:#ecfbff;border:1px solid #4c918c;border-radius:14px;padding:22px">
+<button id="menuAccess">设置</button>
+<dialog id="gameMenu" aria-labelledby="gameMenuTitle">
+<h2 id="gameMenuTitle">潮汐船坞</h2>
+<section id="menuHome"><button id="menuPlay">开始游戏</button><button id="menuSettings">设置</button><button id="menuOnline">联网对战</button><button id="menuHelp">说明书</button></section>
+<section id="menuAudio" hidden></section>
+<section id="menuGuide" hidden><p>在船坞拼装飞船，保存后出航。击碎矿岩收集金币，回己方基地自动入库。</p><p>电脑用 W 推进，A / D 转向，S 制动，B 自动返航。手机左侧摇杆控制飞行，右侧按键发射武器。点小地图看全屏星图。</p><p>联网时创建合作或对抗房，朋友打开同一网址并输入房间号。每房最多五人。</p></section>
+<button id="menuBack" hidden>返回主菜单</button><button id="menuResume" hidden>返回游戏</button>
+</dialog><dialog id="lobby" style="width:min(92vw,440px);max-height:88vh;background:#0a2033;color:#ecfbff;border:1px solid #4c918c;border-radius:14px;padding:22px">
 <h2 style="margin:0">局域网大厅</h2><p id="roomInfo"></p>
 <div id="lobbyActions"><label>阵营　<select id="side"><option value="0">自动分队</option><option value="1">蓝队</option><option value="2">红队</option></select></label>
 <button id="coop">创建合作房 · 全员友军</button><button id="duel">创建对抗房 · 红蓝两队</button>
@@ -163,10 +174,12 @@ async function enableAudio(){
  }))
  }catch{say('声音加载失败，请检查浏览器媒体权限')}
 }
+let volume=[100,100,100]
+try{const stored=JSON.parse(localStorage.tidalVolumes);if(Array.isArray(stored)&&stored.length===3)volume=stored.map(n=>Math.max(0,Math.min(100,Number(n)||0)))}catch{}
 function setLevels(){
  if(!musicBus)return
- musicBus.gain.setTargetAtTime(musicOn?.32:0,soundCtx.currentTime,.08)
- effectsBus.gain.setTargetAtTime(fxOn?.74:0,soundCtx.currentTime,.045)
+ musicBus.gain.setTargetAtTime(musicOn?.32*volume[0]*volume[1]/10000:0,soundCtx.currentTime,.08)
+ effectsBus.gain.setTargetAtTime(fxOn?.74*volume[0]*volume[2]/10000:0,soundCtx.currentTime,.045)
 }
 function cue(id,rate=1,volume=1){
  if(!fxOn||!samples[1]||soundCtx.state!=='running')return
@@ -1105,6 +1118,7 @@ const fireKeys=['Space','KeyQ','KeyE','KeyH','KeyR','KeyC'],labels=['空格','Q'
 let nukeAt=0,armed=false
 const controls=new Set(['KeyW','KeyA','KeyS','KeyD','Space','KeyB',...fireKeys])
 onkeydown=e=>{
+ if(gameMenu.open)return
  if(!atlas.hidden){if(e.code==='Escape')closeMap.click();return}
  if(fleet.open||vaultDialog.open||lobby.open||stale)return
  if(!edit){
@@ -1377,6 +1391,7 @@ let last=0
 function frame(now){
  let dt=Math.min(.05,(now-last)/1000);last=now
  if(now-lastSave>2500&&!document.hidden)persist();if(stale){requestAnimationFrame(frame);return}
+ if(gameMenu.open&&!net){neutral();thrustSound();requestAnimationFrame(frame);return}
  if(!atlas.hidden&&!net){renderChart();requestAnimationFrame(frame);return}
  if(touch&&!edit&&!document.fullscreenElement)full.hidden=true;if(edit)repair(dt);if(!edit)for(let j=0;j<3&&!edit;j++)step(dt/3)
  thrustSound();back();c.save()
@@ -1458,7 +1473,33 @@ if(saveData){
  nav=cargo>0&&!edit
 }else{x=active.x;y=active.y}
 if(ledger?.rev&&validRecord(readRecord(VAULT)))lastAccount=JSON.stringify({bank,owned,model,ship})
-ready=true;calc();ui();if(edit&&!seenFleet)openFleet();requestAnimationFrame(frame)
+let menuFromGame=false
+function menuPage(page){
+ neutral()
+ gameMenuTitle.textContent=page===menuAudio?'设置':page===menuGuide?'说明书':'潮汐船坞'
+ for(let panel of [menuHome,menuAudio,menuGuide])panel.hidden=panel!==page
+ menuBack.hidden=page===menuHome
+ menuResume.hidden=!menuFromGame
+ if(!gameMenu.open)gameMenu.showModal()
+}
+for(let [i,name] of ['总音量','背景音乐','音效'].entries()){
+ let label=document.createElement('label')
+ label.innerHTML='<span>'+name+'</span><input type="range" min="0" max="100"><output></output>'
+ const slider=label.querySelector('input'), value=label.querySelector('output')
+ slider.value=volume[i];value.textContent=volume[i]+'%'
+ slider.oninput=()=>{volume[i]=Number(slider.value);value.textContent=slider.value+'%';setLevels();try{localStorage.tidalVolumes=JSON.stringify(volume)}catch{}}
+ menuAudio.append(label)
+}
+menuPlay.onclick=()=>{menuFromGame=true;gameMenu.close();if(edit&&!seenFleet)openFleet()}
+menuSettings.onclick=()=>menuPage(menuAudio)
+menuHelp.onclick=()=>menuPage(menuGuide)
+menuBack.onclick=()=>menuPage(menuHome)
+menuResume.onclick=()=>gameMenu.close()
+menuAccess.onclick=()=>{menuFromGame=true;menuPage(menuAudio)}
+menuOnline.onclick=()=>{gameMenu.close();lobbyBtn.click()}
+lobby.addEventListener('close',()=>{if(!menuFromGame||net)menuPage(menuHome)})
+gameMenu.addEventListener('cancel',e=>{if(!menuFromGame)e.preventDefault()})
+ready=true;calc();ui();menuPage(menuHome);requestAnimationFrame(frame)
 </script></html>
 
 
