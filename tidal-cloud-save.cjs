@@ -93,6 +93,13 @@ async function handleCloudSave(req, res) {
       !Array.isArray(payload.ship)||payload.ship.length>1600||!payload.ship.length||
       !payload.owned||typeof payload.owned!=='object'||Array.isArray(payload.owned))
       return reply(res,400,{message:'存档格式无效'});
+    if(payload.parked!==undefined&&(!Array.isArray(payload.parked)||payload.parked.length!==10||
+      !Number.isInteger(payload.activeSlot)||payload.activeSlot<0||payload.activeSlot>=10||payload.parked[payload.activeSlot]!==null||
+      payload.parked.some(layout=>layout!==null&&(!Array.isArray(layout?.ship)||!layout.ship.length||layout.ship.length>1600||
+        !Number.isInteger(layout.model)||layout.model< -1||layout.model>4))))
+      return reply(res,400,{message:'飞船布局格式无效，最多保存 10 个'});
+    if(Buffer.byteLength(JSON.stringify(payload))>380000)
+      return reply(res,413,{message:'云存档过大，请减少布局部件'});
     const {response,data}=await cloudRequest(saves+(revision?'?revision=eq.'+revision:''),revision?'PATCH':'POST',access,
       {revision:revision+1,payload,updated_at:new Date().toISOString()});
     if(response.status===409||response.ok&&Array.isArray(data)&&!data.length)

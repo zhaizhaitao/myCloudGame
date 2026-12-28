@@ -146,7 +146,11 @@ body.turned{position:fixed;left:0;top:0;width:var(--wideW);height:var(--wideH);t
 <button id="downloadVault">导出仓库文件</button><button id="importVault">从文件恢复</button>
 <input type="file" id="vaultFile" hidden accept=".json,application/json">
 <button id="previousVault"></button><button id="oldVault"></button><button id="closeVault">关闭</button></dialog>
-<dialog id="fleet" aria-labelledby="fleetHeading"><h2 id="fleetHeading">选择你的初始飞船</h2>
+<dialog id="hangar" aria-labelledby="hangarTitle" style="width:min(560px,92vw);max-height:85vh;background:#0a2033;color:#ecfbff;border:1px solid #4c918c;border-radius:14px;padding:20px">
+<h2 id="hangarTitle">飞船布局</h2><p>选中已有布局即可切换。空位可以用模板创建。</p>
+<div id="hangarSlots" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
+<button id="hangarTemplate">更换当前布局的模板</button><button id="hangarClose">返回船坞</button>
+</dialog><dialog id="fleet" aria-labelledby="fleetHeading"><h2 id="fleetHeading">选择你的初始飞船</h2>
 <p>每款均配备双脉冲炮和 50 金货舱。护甲越多，船体越重。</p>
 <div id="cards"></div>
 <p id="fleetNote"></p>
@@ -311,6 +315,7 @@ function previewModel(id){
  choose.textContent='选用「'+blueprints[id][0]+'」'
  fleetNote.textContent='会替换当前布局。已购买的模块退回库存，免费配件随船更换，金币和探索进度保留。'
 }
+let newSlot=null
 function openFleet(){
  if(draftBase)return say("请先保存改装或放弃改装")
  if(!edit||!docked()||fleet.open)return
@@ -331,9 +336,13 @@ function openFleet(){
  previewModel(Math.max(model,0));fleet.showModal()
 }
 keep.onclick=()=>fleet.close()
-fleet.onclose=()=>{seenFleet=true;persist()}
+fleet.onclose=()=>{newSlot=null;seenFleet=true;persist()}
 choose.onclick=()=>{
+ if(!currentTab()||!edit||draftBase)return
  let before=counts(starter()),after=counts(starter(selected))
+ if(newSlot!==null){
+ parked[activeSlot]={model,ship};activeSlot=newSlot;newSlot=null;before={}
+ }else if(seenFleet&&!confirm('用模板替换当前这艘飞船的布局？已购买的模块会退回库存。'))return
  for(let [k,n] of Object.entries(before))owned[k]=Math.max(0,(owned[k]||0)-n)
  for(let [k,n] of Object.entries(after))owned[k]=(owned[k]||0)+n
  model=selected;ship=starter();manual=false;seenFleet=true;fleet.close();calc();ui()
@@ -365,7 +374,7 @@ try{
  if(!ledger&&!saveData&&validRecord(legacy))ledger=legacy
  if(!saveData&&!ledger&&(expected||localStorage.getItem(GAME)))blocked=true
  if(ledger&&saveData&&(ledger.rev!==saveData.rev||ledger.bank!==saveData.bank)){
- Object.assign(saveData,{bank:ledger.bank,owned:ledger.owned,ship:ledger.ship,model:ledger.model,cargo:ledger.cargo||0})
+ Object.assign(saveData,{bank:ledger.bank,owned:ledger.owned,ship:ledger.ship,model:ledger.model,activeSlot:ledger.activeSlot,parked:ledger.parked,cargo:ledger.cargo||0})
  }
  if(!saveData&&ledger){
  bank=ledger.bank;ship=ledger.ship;owned=ledger.owned
@@ -386,18 +395,57 @@ model=saveData?.model??ledger?.model??(saveData||ledger?-1:0);seenFleet=saveData
 for(let p of ship)p.k??=p.t==1||p.t==2?1:0
 owned=saveData?.owned||ledger?.owned||counts(ship)
 for(let [key,n] of Object.entries(counts(starter())))owned[key]=Math.max(n,owned[key]||0)
+const SLOT_LIMIT=10
+let activeSlot=0,parked=Array(SLOT_LIMIT).fill(null)
+function readHangar(record){
+ activeSlot=Number.isInteger(record?.activeSlot)&&record.activeSlot>=0&&record.activeSlot<SLOT_LIMIT?record.activeSlot:0
+ parked=Array.from({length:SLOT_LIMIT},(_,i)=>i===activeSlot?null:record?.parked?.[i]||null)
+}
+readHangar(ledger||saveData)
+function parkedCounts(){
+ const result={}
+ for(const layout of parked)if(layout)for(const [key,n] of Object.entries(counts(layout.ship)))result[key]=(result[key]||0)+n
+ return result
+}
+function freeModuleCounts(){
+ const result=counts(starter())
+ for(const layout of parked)if(layout)for(const [key,n] of Object.entries(counts(starter(layout.model))))result[key]=(result[key]||0)+n
+ return result
+}
+function showHangar(){
+ if(!edit||!docked()||!currentTab())return
+ if(draftBase)return say('请先保存或放弃改装')
+ hangarSlots.replaceChildren()
+ for(let i=0;i<SLOT_LIMIT;i++){
+ const layout=i===activeSlot?{model,ship}:parked[i]
+ const button=document.createElement('button')
+ button.textContent=(i+1)+'号 · '+(layout?(blueprints[layout.model]?.[0]||'自定义')+' · '+layout.ship.length+' 件':'空位')
+ button.disabled=i===activeSlot
+ if(button.disabled)button.textContent+='（当前）'
+ button.onclick=()=>{
+ hangar.close()
+ if(!layout){newSlot=i;openFleet();return}
+ parked[activeSlot]={model,ship};parked[i]=null;activeSlot=i
+ model=layout.model;ship=layout.ship;manual=false;calc();ui()
+ }
+ hangarSlots.append(button)
+ }
+ hangar.showModal()
+}
+hangarTemplate.onclick=()=>{hangar.close();newSlot=null;openFleet()}
+hangarClose.onclick=()=>hangar.close()
 let draftBase=null,quote=null
 function startDraft(){
  if(!draftBase)draftBase=ship
 }
 function estimate(){
- let initial=counts(draftBase||ship),needed=counts(ship),free=counts(starter()),next={...owned},cost=0,refund=0
+ let initial=counts(draftBase||ship),needed=counts(ship),free=counts(starter()),reserved=parkedCounts(),next={...owned},cost=0,refund=0
  for(let k of new Set([...Object.keys(initial),...Object.keys(needed)])){
- let [t,i]=k.split('-'),price=prices[t][i],stock=owned[k]||0,required=needed[k]||0
+ let [t,i]=k.split('-'),price=prices[t][i],stock=Math.max(0,(owned[k]||0)-(reserved[k]||0)),required=needed[k]||0
  let buy=Math.max(0,required-stock)
  let sell=Math.max(0,(initial[k]||0)-Math.max(required,free[k]||0))
  sell=Math.min(sell,Math.max(0,stock-(free[k]||0)))
- cost+=buy*price;refund+=sell*Math.ceil(price*.8);next[k]=stock+buy-sell
+ cost+=buy*price;refund+=sell*Math.ceil(price*.8);next[k]=(owned[k]||0)+buy-sell
  }
  return {next,cost,refund,balance:bank+refund-cost}
 }
@@ -423,9 +471,9 @@ function abandonBuild(){
  ship=draftBase;draftBase=null;calc();ui();say('已放弃改装，仓库未扣款')
 }
 function inventory(){
- let used=counts(ship)
+ let used=counts(ship),reserved=parkedCounts()
  for(let {b,t,k} of subs){
- let key=t+'-'+k,n=Math.max(0,(owned[key]||0)-(used[key]||0))
+ let key=t+'-'+k,n=Math.max(0,(owned[key]||0)-(used[key]||0)-(reserved[key]||0))
  b.querySelector('span').textContent=n?'库存 ×'+n:prices[t][k]+' 金'
  b.title=weights[t][k]+' t · '+(b.dataset.base??(b.dataset.base=b.title))
  }
@@ -440,14 +488,14 @@ function persist(){
  }
  try{
  if(!validGold(bank))throw Error('invalid balance')
- const account=JSON.stringify({bank,owned,model,ship:draftBase||ship})
+ const account=JSON.stringify(currentCloudPayload())
  if(account!==lastAccount){
- let next={bank,owned,model,ship:draftBase||ship,cargo,rev:(ledger?.rev||0)+1,stamp:Date.now(),nonce:Math.random()}
+ let next={...currentCloudPayload(),cargo,rev:(ledger?.rev||0)+1,stamp:Date.now(),nonce:Math.random()}
  const raw=JSON.stringify(next)
  if(expected&&validRecord(readRecord(VAULT)))localStorage.setItem(PREVIOUS,expected)
  localStorage.setItem(VAULT,raw);expected=raw;ledger=next;lastAccount=account
  }
- localStorage.tidalPilot1=JSON.stringify({rev:ledger.rev,changes:[...overrides],finds:[...finds],model,seenFleet,respawns,ship:draftBase||ship,owned,bank,cargo,hp,ammo,edit,x,y,a,vx,vy,w,rocks:rocks.filter(r=>r.zone==null),active:active.id,spawn:spawn.id,clockTime,
+ localStorage.tidalPilot1=JSON.stringify({rev:ledger.rev,changes:[...overrides],finds:[...finds],model,seenFleet,respawns,ship:draftBase||ship,owned,activeSlot,parked,bank,cargo,hp,ammo,edit,x,y,a,vx,vy,w,rocks:rocks.filter(r=>r.zone==null),active:active.id,spawn:spawn.id,clockTime,
  death:wreck?Date.now()+wreck-performance.now():0,nuclear:Date.now()+nukeAt-performance.now()})
  saveFog();saveOk=true;queueCloudSave()
  }catch{saveOk=false;msg.textContent='本地存档失败，请允许浏览器使用本地存储'}
@@ -664,7 +712,7 @@ function drawPeers(){
  for(let q of p.shots)dot(q[0]-x,q[1]-y,4,ink)
  }
 }
-btn('◈　五款初始船',openFleet)
+btn('◈　飞船布局（10 个）',showHangar)
 let musicSwitch=btn('',()=>{musicOn=!musicOn;audioLabels()})
 let fxSwitch=btn('',()=>{fxOn=!fxOn;audioLabels();cue(0)})
 function audioLabels(){
@@ -676,12 +724,13 @@ function audioLabels(){
 audioLabels()
 function portable(o){
  let paid={},kit=counts(starter(o.model??-1))
+ for(const layout of o.parked||[])if(layout)for(const [k,n] of Object.entries(counts(starter(layout.model))))kit[k]=(kit[k]||0)+n
  for(let [k,v] of Object.entries(o.owned))paid[k]=Math.max(0,v-(kit[k]||0))
  return {format:'tidal-warehouse',bank:o.bank,paid}
 }
 function restoreVault(o){
  if(o?.format!=='tidal-warehouse'||!validGold(o.bank)||!o.paid||typeof o.paid!=='object'||Array.isArray(o.paid))return alert('无法识别仓库文件')
- let next={...owned},kit=counts(starter())
+ let next={...owned},kit=freeModuleCounts()
  for(let [k,n] of Object.entries(o.paid)){
  if(!/^[1235]-[0-9]$/.test(k)||!prices[k[0]]?.[k[2]]||!validGold(n)||n>1000000)return alert('模块资料无效')
  next[k]=Math.max(next[k]||0,n+(kit[k]||0))
@@ -700,7 +749,7 @@ btn('▤　仓库备份',()=>{
  vaultDialog.showModal()
 })
 downloadVault.onclick=()=>{
- let link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(portable({bank,owned,model}))],{type:'application/json'}))
+ let link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(portable(currentCloudPayload()))],{type:'application/json'}))
  link.href=url;link.download='潮汐仓库-'+bank+'金-'+Date.now()+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
 }
 importVault.onclick=()=>vaultFile.click()
@@ -1126,7 +1175,7 @@ const controls=new Set(['KeyW','KeyA','KeyS','KeyD','Space','KeyB',...fireKeys])
 onkeydown=e=>{
  if(gameMenu.open)return
  if(!atlas.hidden){if(e.code==='Escape')closeMap.click();return}
- if(fleet.open||vaultDialog.open||lobby.open||stale)return
+ if(hangar.open||fleet.open||vaultDialog.open||lobby.open||stale)return
  if(!edit){
   e.preventDefault()
   e.stopPropagation()
@@ -1478,7 +1527,7 @@ if(saveData){
  if(edit){x=active.x;y=active.y}
  nav=cargo>0&&!edit
 }else{x=active.x;y=active.y}
-if(ledger?.rev&&validRecord(readRecord(VAULT)))lastAccount=JSON.stringify({bank,owned,model,ship})
+if(ledger?.rev&&validRecord(readRecord(VAULT)))lastAccount=JSON.stringify(currentCloudPayload())
 let menuFromGame=false
 function menuPage(page){
  neutral()
@@ -1507,7 +1556,7 @@ lobby.addEventListener('close',()=>{if(!menuFromGame||net)menuPage(menuHome)})
 gameMenu.addEventListener('cancel',e=>{if(!menuFromGame)e.preventDefault()})
 let cloudSession, cloudRecord, otpAttempt, cloudTimer, cloudBusy=false, cloudSync=false, syncedPayload=''
 function currentCloudPayload(){
- return {bank,owned,ship:draftBase||ship,model}
+ return {bank,owned,ship:draftBase||ship,model,activeSlot,parked}
 }
 async function cloudApi(path,body){
  const options={signal:AbortSignal.timeout(35000)}
@@ -1528,7 +1577,7 @@ function cloudOperation(operation){
 }
 function cloudSaveSummary(payload){
  const ownedCount=Object.values(payload.owned).reduce((sum,count)=>sum+count,0)
- return payload.bank+' 金 · '+ownedCount+' 件库内及已装模块 · '+payload.ship.length+' 件布局部件'
+ return payload.bank+' 金 · '+ownedCount+' 件库内及已装模块 · '+payload.ship.length+' 件当前布局部件 · '+(1+(payload.parked||[]).filter(Boolean).length)+' 个飞船布局'
 }
 async function readCloudSave(){
  const state=await cloudApi('state')
@@ -1583,13 +1632,22 @@ cloudUpload.onclick=cloudOperation(async ()=>{
  if(!confirm('上传本机的金币、模块和已保存飞船？'+(cloudRecord?'这会替换当前云档。':'')))return
  await writeCloudSave()
 })
+function validCloudDesign(record){
+ return Array.isArray(record?.ship)&&record.ship[0]?.t===0&&!(record.ship.length>1600||!record.ship.every(p=>p&&Number.isSafeInteger(p.u)&&Number.isSafeInteger(p.v)&&Number.isInteger(p.t)&&Number.isInteger(p.k)&&Number.isInteger(p.d)&&p.d>=0&&p.d<4&&(p.t===0&&p.k===0||prices[p.t]?.[p.k]>0))||!connected(record.ship)||!Number.isInteger(record.model)||record.model< -1||record.model>=blueprints.length)
+}
+function validParkedDesigns(record){
+ if(record.parked===undefined)return true
+ return Number.isInteger(record.activeSlot)&&record.activeSlot>=0&&record.activeSlot<SLOT_LIMIT&&
+  Array.isArray(record.parked)&&record.parked.length===SLOT_LIMIT&&!record.parked[record.activeSlot]&&
+  record.parked.every(layout=>layout===null||validCloudDesign(layout))
+}
 cloudRestore.onclick=cloudOperation(async ()=>{
  if(!edit||draftBase||!currentTab())throw Error('请在船坞结束改装后再恢复。')
  const record=cloudRecord?.payload
- if(!validRecord(record)||record.ship.length>1600||!record.ship.every(p=>p&&Number.isSafeInteger(p.u)&&Number.isSafeInteger(p.v)&&Number.isInteger(p.t)&&Number.isInteger(p.k)&&Number.isInteger(p.d)&&p.d>=0&&p.d<4&&(p.t===0&&p.k===0||prices[p.t]?.[p.k]>0))||!connected(record.ship)||!Number.isInteger(record.model)||record.model< -1||record.model>=blueprints.length)throw Error('云存档格式无效')
+ if(!validRecord(record)||!validCloudDesign(record)||!validParkedDesigns(record))throw Error('云存档格式无效')
  if(!confirm('用云端的 '+record.bank+' 金、模块和飞船替换本机进度？'))return
  cloudSync=false
- bank=record.bank;owned=record.owned;ship=record.ship;model=record.model;manual=false
+ bank=record.bank;owned=record.owned;ship=record.ship;model=record.model;readHangar(record);manual=false
  calc();ui()
  if(!saveOk)throw Error('恢复后写入本机失败。')
  syncedPayload=JSON.stringify(currentCloudPayload());cloudSync=true
