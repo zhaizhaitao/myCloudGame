@@ -1,7 +1,7 @@
 <!doctype html><html lang=zh><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>潮汐船坞 · TIDAL</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#060f1b;color:#e4f4fa;font:15px "Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}canvas{position:absolute}header,footer,aside,section,article{position:absolute}header{top:4%;left:4%;font:bold 24px "Microsoft YaHei";letter-spacing:4px}small,b{font:12px Consolas,monospace;color:#80acbd;letter-spacing:2px}strong{color:#67f7da}section{right:4%;top:5%;text-align:right;line-height:2}aside{left:4%;top:50%;transform:translateY(-50%);width:164px}button{display:block;color:inherit;background:#0a1c2de6;border:1px solid #274455;padding:12px;margin:7px 0;cursor:pointer;font:inherit;width:100%;text-align:left;border-radius:5px}button:hover,.on{color:#74ffe1;border-color:#63e7cb;background:#103738}i{display:inline-block;width:36px;text-align:center;font:22px Consolas;vertical-align:middle}footer{bottom:4%;left:4%;right:4%;display:flex;justify-content:space-between;align-items:center;color:#aac8d4;font-size:14px}#go{background:#70f3d3;color:#052621;width:184px;font-weight:bold;text-align:center;font-size:17px}article{left:50%;top:6%;transform:translateX(-50%);text-align:center;color:#78f4d8;line-height:2}#msg{position:absolute;bottom:17%;width:100%;text-align:center;pointer-events:none;color:#ffbc68}#stats{margin-top:20px;line-height:2.3} @media(max-width:850px){aside{width:115px}button{padding:6px}small{display:none}footer{font-size:12px}header{font-size:17px}}
-[hidden]{display:none!important}body.flying header{left:62px}body.flying footer{pointer-events:none}body.flying section{pointer-events:none}aside{max-height:71vh;overflow:auto;scrollbar-width:thin;width:178px}aside button{padding:7px;margin:4px 0}aside .sub{font-size:13px;padding:7px 10px;border-left:3px solid #408681}aside span{float:right;font:12px Consolas;color:#a3c9d6}article,#stats,header{pointer-events:none}#stats{font-size:14px} @media(max-width:850px){aside{left:1%;width:145px}footer{max-width:95%}}aside{width:202px}aside .sub{font-size:13px}aside span{letter-spacing:0}#mission{background:#061320bf;padding:3px 12px;border-radius:6px}#msg{background:#051120ba;font-size:17px;z-index:3}#stats{line-height:1.8} @media(max-width:850px){aside{width:158px}#mission{max-width:40%;font-size:12px}}
+[hidden]{display:none!important}body.flying header{left:62px}body.flying footer{pointer-events:none}body.flying #flightHud{pointer-events:none}aside{max-height:71vh;overflow:auto;scrollbar-width:thin;width:178px}aside button{padding:7px;margin:4px 0}aside .sub{font-size:13px;padding:7px 10px;border-left:3px solid #408681}aside span{float:right;font:12px Consolas;color:#a3c9d6}article,#stats,header{pointer-events:none}#stats{font-size:14px} @media(max-width:850px){aside{left:1%;width:145px}footer{max-width:95%}}aside{width:202px}aside .sub{font-size:13px}aside span{letter-spacing:0}#mission{background:#061320bf;padding:3px 12px;border-radius:6px}#msg{background:#051120ba;font-size:17px;z-index:3}#stats{line-height:1.8} @media(max-width:850px){aside{width:158px}#mission{max-width:40%;font-size:12px}}
 #pad,#zoomPad{display:none}
 .touch{overscroll-behavior:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .touch canvas,.touch button,#pad{touch-action:none;-webkit-tap-highlight-color:transparent}
@@ -115,7 +115,7 @@ body.turned{position:fixed;left:0;top:0;width:var(--wideW);height:var(--wideH);t
 <div id="mapKey"><strong>□ 己方基地</strong><span style="color:#ffd88e">□ 无人基地</span><span style="color:#ff7e85">● 敌舰</span><span>暗区未探索</span></div>
 <div id="mapControls"><button id="mapLess">−</button><button id="mapMore">＋</button><button id="mapMe">定位</button><button id="mapAll">全域</button></div></div><button hidden id="leave" aria-label="退出试飞和全屏" style="position:absolute;top:8px;left:8px;width:40px;text-align:center;padding:4px;font-size:24px;z-index:5;margin:0">×</button>
 <header><strong>◈</strong> 潮汐船坞<br><small>TIDAL / SHIPWORKS</small></header>
-<section><button id="full" style="padding:6px;text-align:center;margin:0 0 6px">⛶　全屏 F</button><small id="mode"></small><div id="stats"></div></section>
+<section id="flightHud"><button id="full" style="padding:6px;text-align:center;margin:0 0 6px">⛶　全屏 F</button><small id="mode"></small><div id="stats"></div></section>
 <article id="mission"></article><aside id="tools"><small>01 / 模块库</small></aside>
 <div id="msg"></div><footer><span id="help"></span><button id="go"></button></footer>
 <div id="pad"><div id="stick"><div id="knob"></div></div><button id="brake">制动</button><button id="returnBtn">返航</button><div id="weapons"></div></div>
@@ -124,7 +124,13 @@ body.turned{position:fixed;left:0;top:0;width:var(--wideW);height:var(--wideH);t
 <dialog id="gameMenu" aria-labelledby="gameMenuTitle">
 <h2 id="gameMenuTitle">潮汐船坞</h2>
 <section id="menuHome"><button id="menuPlay">开始游戏</button><button id="menuSettings">设置</button><button id="menuOnline">联网对战</button><button id="menuHelp">说明书</button></section>
-<section id="menuAudio" hidden></section>
+<section id="menuAudio" hidden><button id="menuCloud">云存档</button></section>
+<section id="cloudPanel" hidden>
+<p id="cloudStatus" role="status"></p>
+<form id="cloudEmailForm"><input id="cloudEmail" type="email" required autocomplete="email" aria-label="邮箱" placeholder="邮箱"><button>发送验证码</button></form>
+<form id="cloudOtpForm" hidden><input id="cloudOtp" required inputmode="numeric" autocomplete="one-time-code" aria-label="邮箱验证码" placeholder="验证码"><button>验证邮箱</button></form>
+<div id="cloudActions" hidden><button id="cloudUpload">上传本机存档</button><button id="cloudRestore">恢复云存档</button><button id="cloudLogout">退出云存档</button></div>
+</section>
 <section id="menuGuide" hidden><p>在船坞拼装飞船，保存后出航。击碎矿岩收集金币，回己方基地自动入库。</p><p>电脑用 W 推进，A / D 转向，S 制动，B 自动返航。手机左侧摇杆控制飞行，右侧按键发射武器。点小地图看全屏星图。</p><p>联网时创建合作或对抗房，朋友打开同一网址并输入房间号。每房最多五人。</p></section>
 <button id="menuBack" hidden>返回主菜单</button><button id="menuResume" hidden>返回游戏</button>
 </dialog><dialog id="lobby" style="width:min(92vw,440px);max-height:88vh;background:#0a2033;color:#ecfbff;border:1px solid #4c918c;border-radius:14px;padding:22px">
@@ -443,7 +449,7 @@ function persist(){
  }
  localStorage.tidalPilot1=JSON.stringify({rev:ledger.rev,changes:[...overrides],finds:[...finds],model,seenFleet,respawns,ship:draftBase||ship,owned,bank,cargo,hp,ammo,edit,x,y,a,vx,vy,w,rocks:rocks.filter(r=>r.zone==null),active:active.id,spawn:spawn.id,clockTime,
  death:wreck?Date.now()+wreck-performance.now():0,nuclear:Date.now()+nukeAt-performance.now()})
- saveFog();saveOk=true
+ saveFog();saveOk=true;queueCloudSave()
  }catch{saveOk=false;msg.textContent='本地存档失败，请允许浏览器使用本地存储'}
  lastSave=performance.now()
 }
@@ -1476,8 +1482,8 @@ if(ledger?.rev&&validRecord(readRecord(VAULT)))lastAccount=JSON.stringify({bank,
 let menuFromGame=false
 function menuPage(page){
  neutral()
- gameMenuTitle.textContent=page===menuAudio?'设置':page===menuGuide?'说明书':'潮汐船坞'
- for(let panel of [menuHome,menuAudio,menuGuide])panel.hidden=panel!==page
+ gameMenuTitle.textContent=page===menuAudio?'设置':page===cloudPanel?'云存档':page===menuGuide?'说明书':'潮汐船坞'
+ for(let panel of [menuHome,menuAudio,menuGuide,cloudPanel])panel.hidden=panel!==page
  menuBack.hidden=page===menuHome
  menuResume.hidden=!menuFromGame
  if(!gameMenu.open)gameMenu.showModal()
@@ -1499,6 +1505,101 @@ menuAccess.onclick=()=>{menuFromGame=true;menuPage(menuAudio)}
 menuOnline.onclick=()=>{gameMenu.close();lobbyBtn.click()}
 lobby.addEventListener('close',()=>{if(!menuFromGame||net)menuPage(menuHome)})
 gameMenu.addEventListener('cancel',e=>{if(!menuFromGame)e.preventDefault()})
+let cloudSession, cloudRecord, otpAttempt, cloudTimer, cloudBusy=false, cloudSync=false, syncedPayload=''
+function currentCloudPayload(){
+ return {bank,owned,ship:draftBase||ship,model}
+}
+async function cloudApi(path,body){
+ const options={signal:AbortSignal.timeout(35000)}
+ if(body!==undefined)Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const r=await fetch('/cloud-save/'+path,options)
+ const data=await r.json().catch(()=>null)
+ if(!r.ok||!data)throw Error(data?.message||'云存档服务暂不可用')
+ return data
+}
+function cloudOperation(operation){
+ return async event=>{
+ event?.preventDefault()
+ if(cloudBusy)return
+ cloudBusy=true
+ try{await operation()}catch(error){cloudSync=false;cloudStatus.textContent=error.message||'云存档操作失败，请重试'}
+ finally{cloudBusy=false}
+ }
+}
+function cloudSaveSummary(payload){
+ const ownedCount=Object.values(payload.owned).reduce((sum,count)=>sum+count,0)
+ return payload.bank+' 金 · '+ownedCount+' 件库内及已装模块 · '+payload.ship.length+' 件布局部件'
+}
+async function readCloudSave(){
+ const state=await cloudApi('state')
+ cloudSession=state.signedIn
+ cloudEmailForm.hidden=cloudSession
+ cloudOtpForm.hidden=cloudSession||!otpAttempt
+ cloudActions.hidden=!cloudSession
+ if(!cloudSession){cloudSync=false;cloudRecord=null;cloudStatus.textContent='验证邮箱后可上传或恢复。';return}
+ if(cloudRecord?.revision!==state.record?.revision)cloudSync=false
+ cloudRecord=state.record
+ cloudRestore.disabled=!cloudRecord
+ cloudStatus.textContent='本机 '+bank+' 金 · '+(cloudRecord?'云端 '+cloudSaveSummary(cloudRecord.payload)+' · '+new Date(cloudRecord.updated_at).toLocaleString():'还没有云存档')
+}
+menuCloud.onclick=cloudOperation(async ()=>{
+ menuPage(cloudPanel)
+ await readCloudSave()
+})
+cloudEmailForm.onsubmit=cloudOperation(async ()=>{
+ cloudStatus.textContent='正在请求验证码…'
+ const email=cloudEmail.value.trim().toLowerCase()
+ const {id}=await cloudApi('send',{email})
+ otpAttempt={id,email}
+ cloudOtpForm.hidden=false
+ cloudStatus.textContent='验证码已发送，请查看邮箱。'
+})
+cloudOtpForm.onsubmit=cloudOperation(async ()=>{
+ if(!otpAttempt)throw Error('请先重新发送验证码。')
+ cloudStatus.textContent='正在验证邮箱…'
+ await cloudApi('verify',{...otpAttempt,code:cloudOtp.value.trim()})
+ otpAttempt=null;cloudOtp.value=''
+ cloudStatus.textContent='邮箱已验证，正在读取存档…'
+ await readCloudSave()
+})
+async function writeCloudSave(){
+ if(stale||blocked||!saveOk)throw Error('请先恢复本机存档，再同步云端。')
+ const payload=JSON.parse(JSON.stringify(currentCloudPayload()))
+ let result
+ try{result=await cloudApi('write',{payload,revision:cloudRecord?.revision||0})}
+ catch(error){cloudSync=false;await readCloudSave().catch(()=>{});throw error}
+ cloudRecord=result.record;syncedPayload=JSON.stringify(payload);cloudSync=true
+ cloudRestore.disabled=false
+ cloudStatus.textContent='云存档已保存 · '+payload.bank+' 金'
+ queueCloudSave()
+}
+function queueCloudSave(){
+ if(!cloudSync||cloudBusy||JSON.stringify(currentCloudPayload())===syncedPayload)return
+ clearTimeout(cloudTimer)
+ cloudTimer=setTimeout(cloudOperation(writeCloudSave),1200)
+}
+cloudUpload.onclick=cloudOperation(async ()=>{
+ if(!edit||draftBase)throw Error('请回到船坞并保存或放弃改装后再上传。')
+ if(!confirm('上传本机的金币、模块和已保存飞船？'+(cloudRecord?'这会替换当前云档。':'')))return
+ await writeCloudSave()
+})
+cloudRestore.onclick=cloudOperation(async ()=>{
+ if(!edit||draftBase||!currentTab())throw Error('请在船坞结束改装后再恢复。')
+ const record=cloudRecord?.payload
+ if(!validRecord(record)||record.ship.length>1600||!record.ship.every(p=>p&&Number.isSafeInteger(p.u)&&Number.isSafeInteger(p.v)&&Number.isInteger(p.t)&&Number.isInteger(p.k)&&Number.isInteger(p.d)&&p.d>=0&&p.d<4&&(p.t===0&&p.k===0||prices[p.t]?.[p.k]>0))||!connected(record.ship)||!Number.isInteger(record.model)||record.model< -1||record.model>=blueprints.length)throw Error('云存档格式无效')
+ if(!confirm('用云端的 '+record.bank+' 金、模块和飞船替换本机进度？'))return
+ cloudSync=false
+ bank=record.bank;owned=record.owned;ship=record.ship;model=record.model;manual=false
+ calc();ui()
+ if(!saveOk)throw Error('恢复后写入本机失败。')
+ syncedPayload=JSON.stringify(currentCloudPayload());cloudSync=true
+ cloudStatus.textContent='已恢复云存档 · '+cloudSaveSummary(currentCloudPayload())
+})
+cloudLogout.onclick=cloudOperation(async ()=>{
+ cloudSync=false;clearTimeout(cloudTimer)
+ await cloudApi('logout',{})
+ await readCloudSave()
+})
 ready=true;calc();ui();menuPage(menuHome);requestAnimationFrame(frame)
 </script></html>
 

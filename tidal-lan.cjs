@@ -1,7 +1,8 @@
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),os=require("node:os"),crypto=require("node:crypto")
+const {handleCloudSave}=require('./tidal-cloud-save.cjs')
 const nics=Object.values(os.networkInterfaces()).flat().filter(v=>v.family==="IPv4"&&!v.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(v.address))
 const cloud=process.env.TIDAL_CLOUD==="1"
-const ip=cloud?"0.0.0.0":process.argv[2]||nics.at(-1)?.address||'127.0.0.1',port=Number(cloud?(process.env.PORT||8080):(process.argv[3]||8787))
+const ip=cloud?(process.env.TIDAL_BIND_ADDRESS||"0.0.0.0"):process.argv[2]||nics.at(-1)?.address||'127.0.0.1',port=Number(cloud?(process.env.PORT||8080):(process.argv[3]||8787))
 const nic=nics.find(v=>v.address===ip)
 if(!cloud&&!nic&&ip!=='127.0.0.1')throw Error('Use an address on the private LAN.')
 const ipv4=s=>s.split('.').reduce((a,b)=>(a<<8)+Number(b),0)
@@ -81,6 +82,7 @@ http.createServer(async(req,res)=>{
  res.setHeader('X-Frame-Options','DENY')
  if(!cloud&&(!local(req.socket.remoteAddress)||req.headers.host!==ip+':'+port)){res.writeHead(403);return res.end()}
  try{
+ if(cloud&&req.url.startsWith('/cloud-save/'))return await handleCloudSave(req,res)
  if(req.method==='GET'&&req.url==='/'){res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(path.join(__dirname,'tidal.html')))}
  if(req.method!=='POST'||req.url!=='/room'||(cloud?req.headers['sec-fetch-site']!=='same-origin':req.headers.origin!==('http://'+ip+':'+port))||req.headers['content-type']!=='application/json'){res.writeHead(404);return res.end()}
  let data='';for await(let chunk of req){data+=chunk;if(data.length>240000)throw Error()}
