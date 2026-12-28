@@ -107,6 +107,19 @@ body.turned{position:fixed;left:0;top:0;width:var(--wideW);height:var(--wideH);t
 
 #gameMenu{width:min(440px,92vw);max-height:90vh;padding:24px;background:#0a2033;color:#ecfbff;border:1px solid #4c918c;border-radius:14px}
 #gameMenu::backdrop{background:#020a15c9}#gameMenu section{position:static}#gameMenu label{display:grid;grid-template-columns:7em 1fr 3em;gap:8px;align-items:center;margin:15px 0}#gameMenu output{text-align:right}
+
+#hangar{width:min(560px,92vw);max-height:min(85vh,85dvh);padding:clamp(10px,3vw,20px);background:#0a2033;color:#ecfbff;border:1px solid #4c918c;border-radius:14px;overflow:hidden}
+#hangar[open]{display:flex;flex-direction:column;gap:8px}
+.turned #hangar:modal{max-height:85vw!important;overflow:hidden}
+#hangarHeader,#hangarActions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+#hangar h2,#hangar p{margin:0}
+#hangarHeader button{width:auto;margin:0;padding:7px 12px}
+#hangarSlots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+#hangarSlots button{margin:0;min-height:44px;touch-action:pan-y}
+#hangarActions button{margin:0}
+#full{position:absolute;z-index:7;right:max(10px,env(safe-area-inset-right));bottom:max(58px,env(safe-area-inset-bottom));width:auto;margin:0;padding:8px 12px;font-size:13px}
+.touch:not(.flying) #full{bottom:max(104px,calc(env(safe-area-inset-bottom) + 90px))}
+body.flying #full{left:50%;right:auto;transform:translateX(-50%);bottom:max(8px,env(safe-area-inset-bottom))}
 #menuAccess{position:absolute;top:9px;left:205px;z-index:7;width:auto;margin:0;padding:8px 12px}.touch:not(.flying) #menuAccess{top:auto;bottom:57px;left:auto;right:12px}
 </style>
 <canvas id="sky"></canvas><button id="landscape" aria-label="切换横屏模式">↻ 横屏</button>
@@ -115,7 +128,7 @@ body.turned{position:fixed;left:0;top:0;width:var(--wideW);height:var(--wideH);t
 <div id="mapKey"><strong>□ 己方基地</strong><span style="color:#ffd88e">□ 无人基地</span><span style="color:#ff7e85">● 敌舰</span><span>暗区未探索</span></div>
 <div id="mapControls"><button id="mapLess">−</button><button id="mapMore">＋</button><button id="mapMe">定位</button><button id="mapAll">全域</button></div></div><button hidden id="leave" aria-label="退出试飞和全屏" style="position:absolute;top:8px;left:8px;width:40px;text-align:center;padding:4px;font-size:24px;z-index:5;margin:0">×</button>
 <header><strong>◈</strong> 潮汐船坞<br><small>TIDAL / SHIPWORKS</small></header>
-<section id="flightHud"><button id="full" style="padding:6px;text-align:center;margin:0 0 6px">⛶　全屏 F</button><small id="mode"></small><div id="stats"></div></section>
+<button id="full" aria-label="切换全屏">⛶ 全屏</button><section id="flightHud"><small id="mode"></small><div id="stats"></div></section>
 <article id="mission"></article><aside id="tools"><small>01 / 模块库</small></aside>
 <div id="msg"></div><footer><span id="help"></span><button id="go"></button></footer>
 <div id="pad"><div id="stick"><div id="knob"></div></div><button id="brake">制动</button><button id="returnBtn">返航</button><div id="weapons"></div></div>
@@ -146,10 +159,11 @@ body.turned{position:fixed;left:0;top:0;width:var(--wideW);height:var(--wideH);t
 <button id="downloadVault">导出仓库文件</button><button id="importVault">从文件恢复</button>
 <input type="file" id="vaultFile" hidden accept=".json,application/json">
 <button id="previousVault"></button><button id="oldVault"></button><button id="closeVault">关闭</button></dialog>
-<dialog id="hangar" aria-labelledby="hangarTitle" style="width:min(560px,92vw);max-height:85vh;background:#0a2033;color:#ecfbff;border:1px solid #4c918c;border-radius:14px;padding:20px">
-<h2 id="hangarTitle">飞船布局</h2><p>选中已有布局即可切换。空位可以用模板创建。</p>
-<div id="hangarSlots" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
-<button id="hangarTemplate">更换当前布局的模板</button><button id="hangarClose">返回船坞</button>
+<dialog id="hangar" aria-labelledby="hangarTitle">
+<div id="hangarHeader"><h2 id="hangarTitle">飞船布局</h2><button id="hangarClose" aria-label="返回船坞">✕ 关闭</button></div>
+<p>选中已有布局即可切换，空位可以用模板创建。</p>
+<div id="hangarSlots"></div>
+<div id="hangarActions"><button id="hangarTemplate">更换当前布局的模板</button></div>
 </dialog><dialog id="fleet" aria-labelledby="fleetHeading"><h2 id="fleetHeading">选择你的初始飞船</h2>
 <p>每款均配备双脉冲炮和 50 金货舱。护甲越多，船体越重。</p>
 <div id="cards"></div>
@@ -761,7 +775,7 @@ function ui(){
  for(let {b,t,k} of subs){b.hidden=type!=t;b.className='sub'+(choice[t]==k?' on':'')}
  buttons.forEach((b,i)=>b.classList.toggle('on',type==[1,2,3,5,4][i]))
  rot.textContent=(touch?'旋转 ':'R　旋转　')+(type==2&&[3,7].includes(choice[2])?['◣ 左下','◤ 左上','◥ 右上','◢ 右下'][dir]:'↑→↓←'[dir])
- document.body.classList.toggle("flying",!edit);leave.hidden=edit;full.hidden=go.hidden=!edit;tools.hidden=!edit;mode.textContent=edit?'BUILD / 自由组装':'FLIGHT / 碎星带'
+ document.body.classList.toggle("flying",!edit);leave.hidden=edit;go.hidden=!edit;tools.hidden=!edit;mode.textContent=edit?'BUILD / 自由组装':'FLIGHT / 碎星带'
  draftUI()
  help.textContent=edit?'左键安装 · 右键拆除 · R 旋转 · 滚轮缩放 · 拖空白平移':'W 推进　 A / D 转向　 S 制动　 按左侧键位开火　 B 自动返航 / 绿圈内改装'
  go.textContent=edit?'发射试飞　↗':'返回船坞　↙'
@@ -1134,11 +1148,11 @@ async function toggleFull(){
  try{
  if(document.fullscreenElement)await document.exitFullscreen()
  else await document.documentElement.requestFullscreen()
- }catch{say('浏览器未允许全屏，请按 F11')}
+ }catch{say(touch?'当前浏览器未允许全屏，请尝试用系统浏览器打开':'浏览器未允许全屏，请按 F11')}
 }
 full.onclick=toggleFull
 leave.onclick=()=>{leave.blur();if(!edit&&docked()&&!pilot)go.click();if(document.fullscreenElement)toggleFull()}
-document.onfullscreenchange=()=>{full.textContent=document.fullscreenElement?'退出全屏 F':'⛶　全屏 F';resize()}
+document.onfullscreenchange=()=>{full.textContent=document.fullscreenElement?'退出全屏':'⛶ 全屏';resize()}
 go.onclick=()=>{
  go.blur()
  if(draftBase){tools.scrollTop=0;return say("请先保存改装或放弃改装")}
@@ -1448,7 +1462,7 @@ function frame(now){
  if(now-lastSave>2500&&!document.hidden)persist();if(stale){requestAnimationFrame(frame);return}
  if(gameMenu.open&&!net){neutral();thrustSound();requestAnimationFrame(frame);return}
  if(!atlas.hidden&&!net){renderChart();requestAnimationFrame(frame);return}
- if(touch&&!edit&&!document.fullscreenElement)full.hidden=true;if(edit)repair(dt);if(!edit)for(let j=0;j<3&&!edit;j++)step(dt/3)
+ if(edit)repair(dt);if(!edit)for(let j=0;j<3&&!edit;j++)step(dt/3)
  thrustSound();back();c.save()
  if(edit){
  c.translate(X,Y)
