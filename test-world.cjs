@@ -23,11 +23,21 @@ async function main(){
  const a=await call({op:'create'}),id=a.id
  const b=await call({op:'join',id})
  assert.equal(a.world.seed,b.world.seed)
+ const engine={u:1+Math.SQRT1_2/2,v:-Math.SQRT1_2/2,d:2.5,t:1,k:3,cols:4,rows:4,i:0,j:0,count:16}
+ await call({op:'tick',id,token:a.token,state:{ship:[engine]},actions:[],after:a.after})
+ assert.deepEqual((await tick(b)).peers[0].ship,[engine])
  const actions=[{seq:1,type:'well',x:133,y:-11},{seq:2,type:'fold',x:10,y:20,dx:100,dy:20},{seq:3,type:'port',id:5},{seq:4,type:'hit',key:'z9000',max:1600,n:5000,enemy:true}]
  await tick(a,actions)
  await tick(a,actions)
  const seen=await tick(b)
  assert.deepEqual(seen.events.map(e=>e.type),['well','fold','port','unit'])
+ const struck=Date.now()
+ const building={type:'hit',key:'z10000',max:55,n:55,enemy:true}
+ await tick(a,[{...building,seq:5}])
+ await tick(b,[{...building,seq:1}])
+ const kills=(await tick(b)).events.filter(e=>e.key===building.key)
+ assert.equal(kills.length,1)
+ assert.ok(kills[0].until>=struck+1800000&&kills[0].until<=Date.now()+1800000)
  const late=await call({op:'join',id})
  assert.equal(late.world.effects.length,2)
  assert.equal((await tick(late)).events.length,0)
@@ -42,6 +52,7 @@ async function main(){
  const restored=await call({op:'join',id})
  assert.deepEqual(restored.world,late.world)
  assert.equal(restored.world.units[0][1].h,0)
+ assert.equal(restored.world.units.find(([key])=>key===building.key)[1].until,kills[0].until)
  assert.deepEqual(restored.world.ports,[[5,1]])
  assert.ok(!JSON.stringify(restored.world).includes(a.token))
  console.log('PASS: live sync, retry, late join, isolation, empty room, restart')

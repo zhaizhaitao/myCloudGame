@@ -78,11 +78,16 @@ const num=(x,max=1e5)=>Number.isFinite(x)?Math.max(-max,Math.min(max,x)):0
 function state(s,old){
  let o={edit:!!s.edit,dead:!!s.dead}
  for(let k of ['x','y','a','vx','vy','cx','cy','hp','maxHP','radius'])o[k]=num(s[k])
- o.ship=Array.isArray(s.ship)?s.ship.slice(0,1200).map(q=>{
+ o.ship=Array.isArray(s.ship)?s.ship.slice(0,1600).map(q=>{
  let p={}
- for(let k of ['t','u','v','d','k','rows','cols','i','j','count'])p[k]=Math.trunc(num(q[k],2000))
+ for(let k of ['t','k','rows','cols','i','j','count'])p[k]=Math.trunc(num(q[k],2000))
  if(p.t<0||p.t>5||p.k<0||p.k>10)throw Error()
- p.cols=Math.min(3,p.cols);return p
+ p.u=num(q.u,2000)
+ p.v=num(q.v,2000)
+ p.d=num(q.d,4)
+ if(!Number.isInteger(p.d*(p.t===1?2:1))||p.d<0||p.d>=4)throw Error()
+ p.cols=Math.min(4,p.cols)
+ return p
  }):old?.ship||[]
  o.shots=(s.shots||[]).slice(0,80).map(q=>[num(q[0]),num(q[1]),num(q[2],10)])
  return o
@@ -163,7 +168,7 @@ async function api(d,req){
  if(!u||u.until<Date.now())u={h:num(e.max,3000),until:Infinity}
  if(u.h<=0)continue
  u.h=Math.max(0,u.h-Math.max(0,num(e.n,5000)))
- if(!u.h)u.until=Date.now()+( /^z900[0-4]$/.test(e.key)?1800000:e.enemy?120000:85000)
+ if(!u.h)u.until=Date.now()+( /^z(?:900[0-4]|1[01][0-9]{3})$/.test(e.key)?1800000:e.enemy?120000:85000)
  r.units.set(e.key,u);emit({type:'unit',key:e.key,h:u.h,until:u.until})
  }
  }
