@@ -17,11 +17,43 @@ function snapshot(r){
  return {version:1,id:r.id,seed:r.seed,duel:r.duel,time:r.time,ports:[...r.ports],
   units:[...r.units].filter(([,u])=>u.h>0||u.until>now),effects:r.effects}
 }
-function saveWorld(r){
+const dbEnv=cloud&&process.env.TIDAL_DB_ENV
+const collection='tidal_worlds'
+function worldStore(req){
+ if(!dbEnv)return null
+ const config={env:dbEnv,timeout:3000}
+ const raw=req.headers['x-cloudbase-context']
+ if(raw&&!process.env.CLOUDBASE_APIKEY&&!process.env.TENCENTCLOUD_SECRETID){
+  const bytes=Buffer.from(raw,'base64')
+  const ctx=JSON.parse(raw.startsWith('{')?raw:bytes[0]===31?require('node:zlib').gunzipSync(bytes,{maxOutputLength:65536}):bytes)
+  const c=ctx.credentials||ctx.credential||ctx.tmpSecret||ctx.tempCredentials||ctx
+  const secretId=c.secretId||c.tmpSecretId||c.TmpSecretId
+  const secretKey=c.secretKey||c.tmpSecretKey||c.TmpSecretKey
+  const sessionToken=c.sessionToken||c.token||c.Token
+  if(secretId&&secretKey&&sessionToken)Object.assign(config,{secretId,secretKey,sessionToken})
+ }
+ return require('@cloudbase/node-sdk').init(config).database().collection(collection)
+}
+async function readWorld(id,store){
+ if(store){
+  const result=await store.where({_id:id}).limit(1).get()
+  if(!Array.isArray(result.data))throw Error('World read failed')
+  return result.data.length?JSON.parse(result.data[0].payload):null
+ }
+ if(fs.existsSync(worldFile(id)))return JSON.parse(fs.readFileSync(worldFile(id),'utf8'))
+ return null
+}
+async function saveWorld(r,store,create=false){
  const file=worldFile(r.id)
  const tmp=file+'.tmp'
  try{
-  fs.writeFileSync(tmp,JSON.stringify(snapshot(r)),{flush:true})
+  const payload=JSON.stringify(snapshot(r))
+  if(store){
+   if(create)await store.add({_id:r.id,payload})
+   else await store.doc(r.id).set({payload})
+   return
+  }
+  fs.writeFileSync(tmp,payload,{flush:true})
   fs.renameSync(tmp,file)
  }catch(err){
   rooms.delete(r.id)
@@ -38,7 +70,7 @@ function openWorld(data){
 function clean(){
  for(const [id,r] of rooms){
  for(const [key,p] of r.people)if(Date.now()-p.last>idle)r.people.delete(key)
- if(!r.people.size)rooms.delete(id)
+ if(!r.people.size&&!r.saving)rooms.delete(id)
  }
 }
 setInterval(clean,5000).unref()
@@ -55,22 +87,38 @@ function state(s,old){
  o.shots=(s.shots||[]).slice(0,80).map(q=>[num(q[0]),num(q[1]),num(q[2],10)])
  return o
 }
-function api(d){
+// Serialize mutations until storage confirms the previous write for this room.
+const pending=new Map()
+async function dispatch(d,req){
+ const key=d.op==='create'?'create':d.id
+ const previous=pending.get(key)||Promise.resolve()
+ const work=previous.then(()=>api(d,req))
+ const tail=work.catch(()=>{})
+ pending.set(key,tail)
+ try{return await work}
+ finally{if(pending.get(key)===tail)pending.delete(key)}
+}
+async function api(d,req){
  clean()
  if(d.op==='list')return {rooms:cloud?[]:[...rooms.values()].map(r=>({id:r.id,duel:r.duel,count:r.people.size}))}
  let r=rooms.get(d.id)
  if(d.op==='create'){
  if(rooms.size>=24)return {error:'大厅已满'}
+ const store=worldStore(req)
  let id
- do{id=String(crypto.randomInt(100000,1000000))}while(rooms.has(id)||fs.existsSync(worldFile(id)))
+ do{id=String(crypto.randomInt(100000,1000000))}while(rooms.has(id)||await readWorld(id,store))
  r=openWorld({version:1,id,seed:crypto.randomInt(1,2147483647),duel:!!d.duel,time:Date.now(),ports:[],units:[],effects:[]})
- saveWorld(r)
- }else if(!r&&d.op==='join'&&typeof d.id==='string'&&/^[0-9]{6}$/.test(d.id)&&fs.existsSync(worldFile(d.id))){
+ r.saving=true
+ await saveWorld(r,store,true)
+ r.saving=false
+ }else if(!r&&d.op==='join'&&typeof d.id==='string'&&/^[0-9]{6}$/.test(d.id)){
  if(rooms.size>=24)return {error:'当前在线世界已满，请稍后重试'}
- r=openWorld(JSON.parse(fs.readFileSync(worldFile(d.id),'utf8')))
+ const saved=await readWorld(d.id,worldStore(req))
+ if(saved)r=openWorld(saved)
  }
  if(!r)return {error:'未找到该世界，请核对房间号和服务器'}
  if(['create','join'].includes(d.op)){
+ if(r.saving)return {error:'世界正在保存，请稍后重试'}
  if(r.people.size>=5)return {error:'房间已满'}
  const token=crypto.randomUUID(),players=[...r.people.values()],seat=[1,2,3,4,5].find(i=>players.every(p=>p.seat!==i))
  const blue=players.filter(p=>p.team===1).length,red=players.length-blue
@@ -119,7 +167,10 @@ function api(d){
  r.units.set(e.key,u);emit({type:'unit',key:e.key,h:u.h,until:u.until})
  }
  }
- if(changed)saveWorld(r)
+ if(changed){
+  try{await saveWorld(r,worldStore(req))}
+  catch(err){rooms.delete(r.id);throw err}
+ }
  const gap=d.after<r.seq-r.events.length
  return {world:gap?snapshot(r):undefined,now:Date.now(),peers:peers.map(p=>({seat:p.seat,team:p.team,...p.state})),clock:(Date.now()-r.time)/1000,events:gap?[]:r.events.filter(e=>e.i>num(d.after,1e10)&&(e.type!=='pvp'||e.i>me.start)),seq:r.seq,ack:me.seq,ports:[...r.ports]}
 }
@@ -133,6 +184,6 @@ http.createServer(async(req,res)=>{
  if(req.method==='GET'&&req.url==='/'){res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(fs.readFileSync(path.join(__dirname,'tidal.html')))}
  if(req.method!=='POST'||req.url!=='/room'||(cloud?req.headers['sec-fetch-site']!=='same-origin':req.headers.origin!==('http://'+ip+':'+port))||req.headers['content-type']!=='application/json'){res.writeHead(404);return res.end()}
  let data='';for await(let chunk of req){data+=chunk;if(data.length>240000)throw Error()}
- res.setHeader('Content-Type','application/json;charset=utf-8');res.end(JSON.stringify(api(JSON.parse(data))))
- }catch{res.writeHead(400);res.end()}
+ res.setHeader('Content-Type','application/json;charset=utf-8');res.end(JSON.stringify(await dispatch(JSON.parse(data),req)))
+ }catch(err){console.error('Room request failed',String(err.code||err.name).slice(0,60));res.writeHead(400);res.end()}
 }).listen(port,ip,()=>console.log('TIDAL LAN   http://'+ip+':'+port+'/   Ctrl+C to stop'))
