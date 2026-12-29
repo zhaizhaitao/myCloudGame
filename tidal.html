@@ -129,7 +129,50 @@ body.flying #full{left:50%;right:auto;transform:translateX(-50%);bottom:max(8px,
 #destination{bottom:70px;width:min(290px,80%)}#destination button{display:inline-block;width:auto;margin:4px}
 #destination button[hidden]{display:none}
 #weapons:has(button:nth-child(7)){--key:clamp(38px,11vmin,60px)}
+#ignition[open]{display:grid;place-items:center;position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;overflow:hidden;background:radial-gradient(ellipse at 50% 43%,#103a53,#041324 45%,#020610 84%);color:#e9ffff;animation:depart 2s ease-in both}
+#ignition::backdrop{background:transparent}
+#ignition canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ignition .signature{position:relative;display:grid;justify-items:center;gap:clamp(8px,2vh,24px)}
+#ignition svg{width:clamp(110px,33vmin,320px);filter:drop-shadow(0 0 13px #25e7ef77);animation:arrival 1.2s cubic-bezier(.16,.88,.24,1) both}
+#ignition .orbit{transform-origin:120px 120px;animation:scan 2s ease-out both}
+#ignition strong{font:900 clamp(26px,6vmin,62px)/1.25 'Microsoft YaHei',sans-serif;letter-spacing:.31em;padding-left:.31em;text-shadow:0 0 24px #43f9ff85}
+#ignition .credit{position:relative;font:500 clamp(10px,min(3.55vw,2.65vh),23px)/1.7 'Segoe UI','Microsoft YaHei',sans-serif;letter-spacing:.048em;white-space:nowrap;color:#affff0;animation:inscribe 1.18s .13s ease-in-out both}
+#ignition .credit:after{content:'';position:absolute;top:12%;bottom:12%;width:2px;background:#fff;box-shadow:0 0 12px 3px #44ffee;animation:sweep 1.18s .13s ease-in-out both}
+@keyframes scan{from{transform:rotate(-135deg)}to{transform:rotate(25deg)}}
+@keyframes arrival{from{opacity:0;transform:scale(.45) translateY(30px)}to{opacity:1;transform:none}}
+@keyframes inscribe{from{clip-path:inset(-20px 100% -20px 0)}to{clip-path:inset(-20px 0 -20px 0)}}
+@keyframes sweep{from{left:0}92%{opacity:1}to{left:99%;opacity:0}}
+@keyframes depart{0%,88%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#ignition svg,#ignition .orbit,#ignition .credit{animation:none}#ignition .credit:after{display:none}}
 </style>
+<dialog id="ignition" aria-label="潮汐船坞开场">
+<canvas aria-hidden="true"></canvas>
+<div class="signature">
+<svg viewBox="0 0 240 240" aria-hidden="true">
+ <defs>
+  <linearGradient id="titanium" x2=".85" y2="1"><stop stop-color="#fff"/><stop offset=".51" stop-color="#83deec"/><stop offset="1" stop-color="#24557e"/></linearGradient>
+  <linearGradient id="plume" x2="0" y2="1"><stop stop-color="white"/><stop offset=".25" stop-color="#67fff4"/><stop offset="1" stop-color="#009aff" stop-opacity="0"/></linearGradient>
+  <g id="wing"><path d="M109 90L91 105 84 79 76 119 44 162 93 147 106 155Z" fill="url(#titanium)"/>
+   <path d="M104 103L62 152 99 137Z" fill="#0a2f50"/><path d="M79 142L98 117 95 138Z" fill="#68fff5"/>
+   <path d="M79 149H98L88 190Z" fill="url(#plume)"/></g>
+ </defs>
+ <g class="orbit" fill="none" stroke="#58eade">
+  <circle cx="120" cy="120" r="108" stroke-dasharray="2 9.31" opacity=".6"/>
+  <circle cx="120" cy="120" r="100" stroke-width="3" stroke-dasharray="110 20 7 20"/>
+  <circle cx="120" cy="120" r="94" opacity=".38"/>
+  <circle cx="120" cy="120" r="114" stroke="#ffbf62" stroke-width="3" stroke-dasharray="36 143"/>
+ </g>
+ <use href="#wing"/><use href="#wing" transform="translate(240 0) scale(-1 1)"/>
+ <path d="M105 151H135L120 220Z" fill="url(#plume)"/>
+ <path d="M120 32L140 119 134 158 120 146 106 158 100 119Z" fill="url(#titanium)" stroke="#bffaff"/>
+ <path d="M120 32L120 146 134 158 140 119Z" fill="#296188"/>
+ <path d="M120 67L130 112 120 126 110 112Z" fill="#09243c" stroke="#76fff4" stroke-width="2"/>
+ <path d="M120 83L125 110 120 116 115 110Z" fill="#ffce76"/>
+</svg>
+<strong>潮汐船坞</strong>
+<div class="credit">Game Designed by 小澈&amp; RAYTOR &amp;GPT</div>
+</div>
+</dialog>
 <div id="binDrop" hidden>🗑　回收零件</div><div id="infoCard" hidden></div>
 <canvas id="sky"></canvas><button id="landscape" aria-label="切换横屏模式">↻ 横屏</button>
 <div hidden id="atlas"><canvas id="atlasCanvas"></canvas>
@@ -957,6 +1000,7 @@ function personalCosmos(){
 }
 function resetRoom(){
  leaveWorld()
+ peerTracks.clear()
  net=null;peers=[];actions=[];roomPorts.clear();netDamage.clear();roomStamp.hidden=true;lobbyBtn.textContent='◉　'+lobbyLabel
 }
 function teamLabel(team){return team===2?'红队':'蓝队'}
@@ -1027,30 +1071,88 @@ async function syncRoom(){
  if(!net||sending||stale)return
  sending=true;let session=net
  try{
- let state={x,y,a,vx,vy,cx,cy,hp,maxHP,radius,edit,dead:!!wreck,shots:shots.slice(0,80).map(s=>[s.x,s.y,s.k])}
+ let state={time:performance.now(),x,y,a,vx,vy,cx,cy,hp,maxHP,radius,edit,dead:!!wreck,shots:shots.slice(0,80).map(s=>[s.x,s.y,s.k])}
  if(session.design!==(draftBase||ship))state.ship=(draftBase||ship).slice(0,1600).map(({u,v,d,t,k,rows,cols,count,i,j})=>({u,v,d,t,k,rows,cols,count,i,j}))
  let design=draftBase||ship
- let res=await requestRoom({op:'tick',id:session.id,token:session.token,after:session.after,state,actions:actions.slice(0,128)})
+ let knownFlights=peers.map(p=>p.flightId).filter(Boolean)
+ let res=await requestRoom({op:'tick',id:session.id,token:session.token,after:session.after,state,knownFlights,actions:actions.slice(0,128)})
  if(net!==session)return
  if(res.error){resetRoom();say(res.error);return}
  session.offset=res.now-Date.now()
  if(res.world)restoreWorld(res.world,res.now)
  session.design=design;session.after=res.seq;actions=actions.filter(e=>e.seq>res.ack)
  sharedClock=res.clock;updatedAt=lastNet=performance.now()
- peers=res.peers.filter(p=>p.ship);applyRoomEvents(res)
+ for(let peer of res.peers){
+  if(!peer.ship&&peer.flightId)peer.ship=peers.find(p=>p.flightId===peer.flightId)?.ship
+ }
+ peers=res.peers.filter(p=>p.ship)
+ recordPeers(peers,updatedAt)
+ applyRoomEvents(res)
  roomStamp.textContent=roomTitle();lobbyBtn.textContent='◉　'+net.id+'　'+(peers.length+1)+'/5'
  }catch{if(performance.now()-lastNet>5000)roomStamp.textContent='正在重连…'}finally{sending=false}
 }
 setInterval(syncRoom,80)
 function enemyPilot(p){return net&&net.duel&&p.team!==net.team&&!p.edit&&!p.dead&&hypot(p.x,p.y)>205}
 function strike(p,n){if(enemyPilot(p)&&!docked())sendAction({type:'pvp',to:p.seat,n})}
+// 飞行时间取发端的单调时钟。显示时钟只向前走，重复快照不会重置它。
+const peerTracks=new Map()
+function recordPeers(list,now){
+ for(let seat of peerTracks.keys())if(!list.some(p=>p.seat===seat))peerTracks.delete(seat)
+ for(let p of list){
+  let track=peerTracks.get(p.seat)
+  if(track?.id!==p.flightId)track=null
+  for(let sample of p.motion||[{time:now,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy}]){
+   let prev=track?.samples.at(-1)
+   if(prev&&sample.time<=prev.time)continue
+   let gap=prev?sample.time-prev.time:0
+   if(!prev||gap>650||hypot(sample.x-prev.x,sample.y-prev.y)>110+gap*.65){
+    track={id:p.flightId,samples:[sample],cursor:sample.time-105,frame:now,received:now,delay:105,pose:{...sample}}
+    peerTracks.set(p.seat,track)
+    continue
+   }
+   track.samples.push(sample)
+   if(track.samples.length>12)track.samples.shift()
+   track.delay+=.18*(Math.min(230,Math.max(100,gap*1.35))-track.delay)
+   track.received=now
+  }
+ }
+}
+function peerPose(p,now){
+ let track=peerTracks.get(p.seat)
+ if(!track||p.dead||p.edit)return p
+ let frames=track.samples,last=frames.at(-1)
+ let dt=Math.max(0,now-track.frame)
+ track.frame=now
+ // 缓慢调节播放速度来吸收网络抖动。断流时最多推算 60 毫秒。
+ let lead=last.time+Math.min(250,now-track.received)-track.delay-track.cursor
+ let speed=Math.max(.85,Math.min(1.2,1+lead/600))
+ track.cursor=Math.min(last.time+60,track.cursor+dt*speed)
+ while(frames.length>1&&frames[1].time<=track.cursor)frames.shift()
+ let [left,right]=frames,u=left.x,v=left.y,angle=left.a
+ if(right){
+  let t=Math.max(0,(track.cursor-left.time)/(right.time-left.time))
+  u+=(right.x-u)*t
+  v+=(right.y-v)*t
+  angle+=Math.atan2(sin(right.a-angle),cos(right.a-angle))*t
+ }else{
+  let seconds=Math.max(0,track.cursor-left.time)/1000
+  u+=left.vx*seconds
+  v+=left.vy*seconds
+ }
+ let pose=track.pose,blend=1-Math.exp(-dt/27)
+ pose.x+=(u-pose.x)*blend
+ pose.y+=(v-pose.y)*blend
+ pose.a+=Math.atan2(sin(angle-pose.a),cos(angle-pose.a))*blend
+ return pose
+}
 function drawPeers(){
+ let now=performance.now()
  for(let p of peers){
  if(p.edit)continue
- let lag=Math.min(.15,(performance.now()-updatedAt)/1000)
- let u=p.x-x+p.vx*lag,v=p.y-y+p.vy*lag,ink=p.team===net.team?'#72ffbe':'#ff6069'
+ let pose=peerPose(p,now)
+ let u=pose.x-x,v=pose.y-y,ink=p.team===net.team?'#72ffbe':'#ff6069'
  if(p.dead){dot(u,v,20,'#ffac52');continue}
- c.save();c.translate(u,v);c.save();c.rotate(p.a);c.translate(-p.cx*22,-p.cy*22)
+ c.save();c.translate(u,v);c.save();c.rotate(pose.a);c.translate(-p.cx*22,-p.cy*22)
  for(let q of p.ship)part(q,22)
  c.restore();c.fillStyle=ink;c.font='bold 14px Consolas';c.textAlign='center';c.fillText('P'+p.seat+'  '+round(p.hp)+'/'+p.maxHP,0,-p.radius-14);box(-32,-p.radius-10,64*p.hp/p.maxHP,4,ink);c.restore()
  for(let q of p.shots)dot(q[0]-x,q[1]-y,4,ink)
@@ -2825,7 +2927,44 @@ cloudLogout.onclick=cloudOperation(async ()=>{
  await cloudApi('logout',{})
  await readCloudSave()
 })
-ready=true;calc();ui();menuPage(menuHome);requestAnimationFrame(frame)
+function launchIntro(){
+ const dialog=document.getElementById('ignition')
+ const layer=dialog.querySelector('canvas'),ctx=layer.getContext('2d')
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const stars=Array.from({length:185},()=>({angle:Math.random()*T,depth:Math.random(),size:Math.random()}))
+ const start=performance.now()
+ function finish(){
+  if(dialog.open)dialog.close()
+  dialog.remove()
+ }
+ function streaks(now){
+  if(!dialog.open)return
+  let width=dialog.clientWidth,height=dialog.clientHeight
+  if(layer.width!==width||layer.height!==height){layer.width=width;layer.height=height}
+  ctx.clearRect(0,0,width,height)
+  let t=Math.min(1,Math.max(0,(now-start)/2000))
+  for(let star of stars){
+   let depth=(star.depth+t*.32+t**8*.49)%1
+   let r=depth**2*Math.hypot(width,height)*.62
+   let len=reduced?1:1+star.size*r*(.07+t**9*.42)
+   let dx=cos(star.angle),dy=sin(star.angle)
+   ctx.globalAlpha=depth*.82
+   ctx.strokeStyle=star.size>.92?'#ffca7c':'#93e9ff'
+   ctx.lineWidth=.4+star.size
+   ctx.beginPath()
+   ctx.moveTo(width/2+r*dx,height*.42+r*dy)
+   ctx.lineTo(width/2+(r+len)*dx,height*.42+(r+len)*dy)
+   ctx.stroke()
+  }
+  if(!reduced&&t<1)requestAnimationFrame(streaks)
+ }
+ dialog.addEventListener('animationend',e=>{if(e.target===dialog)finish()})
+ dialog.addEventListener('cancel',e=>{e.preventDefault();finish()})
+ dialog.showModal()
+ requestAnimationFrame(streaks)
+ setTimeout(finish,2100)
+}
+ready=true;calc();ui();menuPage(menuHome);launchIntro();requestAnimationFrame(frame)
 </script></html>
 
 

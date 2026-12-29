@@ -137,7 +137,18 @@ async function api(d,req){
  if(d.op==='leave'){r.people.delete(d.token);return {}}
  if(d.op!=='tick')throw Error()
  const peers=[...r.people.values()].filter(p=>p!==me)
- me.last=Date.now();me.state=state(d.state,me.state)
+ me.last=Date.now()
+ const previous=me.state
+ me.state=state(d.state,previous)
+ // 只保留最近四次运动采样，低频接收端也能复现转弯。换船、重生或进出船坞时断开轨迹。
+ if(!previous||previous.edit!==me.state.edit||previous.dead!==me.state.dead||Array.isArray(d.state.ship)){
+  me.flightId=crypto.randomUUID()
+  me.motion=[]
+ }
+ const {x,y,a,vx,vy}=me.state
+ const time=Number.isFinite(d.state.time)?d.state.time:me.last
+ me.motion.push({time,x,y,a,vx,vy})
+ if(me.motion.length>4)me.motion.shift()
  let changed=false
  function emit(e){if(e.type!=='pvp')changed=true;r.events.push({...e,i:++r.seq,seat:me.seat});if(r.events.length>1024)r.events.shift()}
  const batch=Array.isArray(d.actions)?d.actions.slice(0,128):[]
@@ -176,8 +187,15 @@ async function api(d,req){
   try{await saveWorld(r,worldStore(req))}
   catch(err){rooms.delete(r.id);throw err}
  }
+ // 已确认的船体布局无需在每次位置更新时重发。旧客户端仍接收完整布局。
+ const known=Array.isArray(d.knownFlights)?d.knownFlights.slice(0,4):[]
+ const snapshots=peers.map(p=>{
+  const snapshot={seat:p.seat,team:p.team,flightId:p.flightId,motion:p.motion,...p.state}
+  if(known.includes(p.flightId))delete snapshot.ship
+  return snapshot
+ })
  const gap=d.after<r.seq-r.events.length
- return {world:gap?snapshot(r):undefined,now:Date.now(),peers:peers.map(p=>({seat:p.seat,team:p.team,...p.state})),clock:(Date.now()-r.time)/1000,events:gap?[]:r.events.filter(e=>e.i>num(d.after,1e10)&&(e.type!=='pvp'||e.i>me.start)),seq:r.seq,ack:me.seq,ports:[...r.ports]}
+ return {world:gap?snapshot(r):undefined,now:Date.now(),peers:snapshots,clock:(Date.now()-r.time)/1000,events:gap?[]:r.events.filter(e=>e.i>num(d.after,1e10)&&(e.type!=='pvp'||e.i>me.start)),seq:r.seq,ack:me.seq,ports:[...r.ports]}
 }
 http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store')

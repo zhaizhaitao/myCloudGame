@@ -24,8 +24,21 @@ async function main(){
  const b=await call({op:'join',id})
  assert.equal(a.world.seed,b.world.seed)
  const engine={u:1+Math.SQRT1_2/2,v:-Math.SQRT1_2/2,d:2.5,t:1,k:3,cols:4,rows:4,i:0,j:0,count:16}
- await call({op:'tick',id,token:a.token,state:{ship:[engine]},actions:[],after:a.after})
- assert.deepEqual((await tick(b)).peers[0].ship,[engine])
+ await call({op:'tick',id,token:a.token,state:{ship:[engine],time:100},actions:[],after:a.after})
+ const first=(await tick(b)).peers[0]
+ assert.deepEqual(first.ship,[engine])
+ const observe=async()=> (await call({op:'tick',id,token:b.token,state:{},knownFlights:[first.flightId]})).peers[0]
+ assert.deepEqual((await observe()).motion,first.motion)
+ for(let time=180;time<=500;time+=80)await call({op:'tick',id,token:a.token,state:{time,x:time/2}})
+ const moving=await observe()
+ assert.equal(moving.ship,undefined)
+ assert.deepEqual(moving.motion.map(p=>p.time),[260,340,420,500])
+ assert.equal(moving.x,250)
+ await call({op:'tick',id,token:a.token,state:{edit:true,time:580}})
+ const docked=await observe()
+ assert.notEqual(docked.flightId,first.flightId)
+ assert.equal(docked.motion.length,1)
+ assert.deepEqual(docked.ship,[engine])
  const actions=[{seq:1,type:'well',x:133,y:-11},{seq:2,type:'fold',x:10,y:20,dx:100,dy:20},{seq:3,type:'port',id:5},{seq:4,type:'hit',key:'z9000',max:1600,n:5000,enemy:true}]
  await tick(a,actions)
  await tick(a,actions)
