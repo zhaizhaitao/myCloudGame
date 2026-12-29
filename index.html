@@ -197,12 +197,14 @@ aside button.sub:is(.on,:hover){background:#103c39;border-left-color:#64ffce;col
 <button id="menuAccess">☰ 主菜单</button>
 <dialog id="gameMenu" aria-labelledby="gameMenuTitle">
 <h2 id="gameMenuTitle">潮汐船坞</h2>
-<section id="menuHome"><button id="menuPlay">开始游戏</button><button hidden id="menuCloud">云存档</button><button id="menuSettings">设置</button><button hidden id="menuOnline">联网对战</button><small style="display:block;text-align:center;letter-spacing:0;font:14px/1.6 sans-serif;color:#b6d8e6">单机版 · 进度保存在当前浏览器</small><button id="menuHelp">说明书</button></section>
+<section id="menuHome"><button id="menuPlay">开始游戏</button><button id="menuCloud">云存档</button><button id="menuSettings">设置</button><button id="menuOnline">联网对战</button><button id="menuHelp">说明书</button></section>
 <section id="menuAudio" hidden></section>
 <section id="cloudPanel" hidden>
 <p id="cloudStatus" role="status"></p>
-<form id="cloudEmailForm"><input id="cloudEmail" type="email" required autocomplete="email" aria-label="邮箱" placeholder="邮箱"><button>发送验证码</button></form>
-<form id="cloudOtpForm" hidden><input id="cloudOtp" required inputmode="numeric" autocomplete="one-time-code" aria-label="邮箱验证码" placeholder="验证码"><button>验证邮箱</button></form>
+<form id="cloudEmailForm">
+<input id="accountName" autocomplete="username" aria-label="账号" placeholder="账号 · 4–32 位字母或数字" required maxlength="32">
+<input id="accountPassword" type="password" required minlength="12" maxlength="128" autocomplete="current-password" aria-label="密码" placeholder="密码 · 至少 12 位">
+<button value="login">登录</button><button value="register">注册新账号</button></form>
 <div id="cloudActions" hidden><button id="cloudUpload">上传本机存档</button><button id="cloudRestore">恢复云存档</button><button id="cloudLogout">退出云存档</button></div>
 </section>
 <section id="menuGuide" hidden><p>拖动列表中的 ⠿ 到网格。已装部件先点选，再点旋转或拖动，拖回装备栏或回收站拆除。青点与橙点对齐并出现绿环代表吸附，所有部件均可按 R 旋转 45°，贴合斜面。黄色悬空件可保存，出航退回库存。</p><p>W 推进，A / D 差动转向（至少两台推进器，左右转需要相应方向的力矩），S 倒飞，Z / X 横移，Shift 制动，B 返航。手机使用摇杆和武器键。采矿后回基地入库。</p><p>点击小地图再选目标导航。曲率跳跃会在起点留下永久黑洞。环城星有可摧毁的楼房、高炮和电视塔。红色敌对，绿色中立，受击后全星反击。建筑摧毁后掉落金币，现实时间 30 分钟后独立重建。⚠ 标记世界首领，青色中立舰受击后反击。</p><p>合作或对抗每房最多五人。G 开关护盾，流星锤自动工作，J 加农炮、K 德拉斯炮、L 二向箔。</p></section>
@@ -896,18 +898,41 @@ let rot=btn('',()=>{
  ui()
 })
 let net=null,peers=[],sending=false,lastNet=0,packetNo=0,actions=[],roomPorts=new Map(),netDamage=new Map(),sharedClock=0,updatedAt=0
-const lobbyLabel=location.protocol==='https:'?'在线联机':'局域网联机'
+const lobbyLabel='在线联机'
 const lobbyBtn=btn('◉　'+lobbyLabel,()=>{lobby.showModal();dialogState()})
 lobbyBtn.remove()
 const served=location.protocol==='http:'||location.protocol==='https:'
+const backend="https://tidal-fleet.zhaizhaitao-games.workers.dev"||location.origin
+let channel
 async function requestRoom(data){
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3500)
- try{
- let r=await fetch('/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:ctl.signal})
- if(!r.ok)throw Error()
- return await r.json()
- }finally{clearTimeout(timer)}
+ if(data.op==='list')return {rooms:[]}
+ if(data.op!=='tick'){
+  if(data.op==='leave'){channel?.close();channel=null;data={op:'leave',id:data.id,token:data.token}}
+  const r=await fetch(backend+'/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)})
+  if(!r.ok)throw Error()
+  return r.json()
+ }
+ return new Promise((resolve,reject)=>{
+  if(!channel||channel.readyState>=2||channel.room!==data.id){
+   channel?.close()
+   channel=new WebSocket(backend.replace(/^http/,'ws')+'/room?id='+data.id)
+   channel.room=data.id
+  }
+  const ws=channel
+  const fail=()=>{clearTimeout(timeout);ws.onclose=ws.onerror=ws.onmessage=ws.onopen=null;ws.close();reject(Error('房间连接中断'))}
+  const timeout=setTimeout(fail,6000)
+  ws.onclose=ws.onerror=fail
+  ws.onmessage=e=>{
+   clearTimeout(timeout)
+   ws.onclose=ws.onerror=ws.onmessage=ws.onopen=null
+   try{resolve(JSON.parse(e.data))}catch{reject(Error())}
+  }
+  const send=()=>ws.send(JSON.stringify(data))
+  if(ws.readyState===1)send()
+  else ws.onopen=send
+ })
 }
+
 let solo=null
 function redrawFog(cells){
  fog=new Set()
@@ -1030,11 +1055,11 @@ async function dialogState(){
  try{
  let res=await requestRoom({op:'list'})
  listRooms.replaceChildren()
- if(!res.rooms.length)listRooms.textContent='暂无公开房间，可创建或输入房间号'
+ if(!res.rooms.length)listRooms.textContent='凭六位房间号加入，最多五人'
  for(let r of res.rooms){
  let b=document.createElement('button');b.textContent=r.id+'　'+(r.duel?'对抗':'合作')+'　'+r.count+'/5';b.disabled=r.count>=5;b.onclick=()=>connectRoom('join',r.id);listRooms.append(b)
  }
- }catch{roomInfo.textContent='大厅连接失败，请检查电脑上的联机服务。'}
+ }catch{roomInfo.textContent='大厅连接失败，请检查网络连接。'}
 }
 let joining=false
 async function connectRoom(op,id,duelMode=false){
@@ -2856,20 +2881,53 @@ let cloudSession, cloudRecord, otpAttempt, cloudTimer, cloudBusy=false, cloudSyn
 function currentCloudPayload(){
  return {cosmos:personalCosmos(),bank,owned,ship:draftBase||ship,model,activeSlot,parked}
 }
+let bearer=sessionStorage.getItem('tidalSession')||''
 async function cloudApi(path,body){
- const options={signal:AbortSignal.timeout(35000)}
- if(body!==undefined)Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
- const r=await fetch('/cloud-save/'+path,options)
+ const headers={'Content-Type':'application/json'}
+ if(bearer)headers.Authorization='Bearer '+bearer
+ const r=await fetch(backend+'/cloud-save/'+path,{method:body?'POST':'GET',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(30000)})
  const data=await r.json().catch(()=>null)
  if(!r.ok||!data)throw Error(data?.message||'云存档服务暂不可用')
+ if(path==='logout'||data.signedIn===false){bearer='';sessionStorage.removeItem('tidalSession')}
  return data
 }
+async function readCloudSave(){
+ const state=await cloudApi('state')
+ cloudSession=state.signedIn
+ cloudEmailForm.hidden=cloudSession
+ cloudActions.hidden=!cloudSession
+ if(!cloudSession){cloudSync=false;cloudRecord=null;cloudStatus.textContent='登录只用于云存档。请保管好密码，暂不支持找回。';return}
+ if(cloudRecord?.revision!==state.record?.revision)cloudSync=false
+ cloudRecord=state.record
+ cloudRestore.disabled=!cloudRecord
+ cloudStatus.textContent=state.name+' · 本机 '+bank+' 金 · '+(cloudRecord?'云端 '+cloudSaveSummary(cloudRecord.payload):'还没有云存档')+(cloudSync?' · 自动同步中':' · 上传或恢复后开启自动同步')
+}
+menuCloud.onclick=cloudOperation(async()=>{
+ menuPage(cloudPanel)
+ await readCloudSave()
+})
+cloudEmailForm.onsubmit=cloudOperation(async event=>{
+ const name=accountName.value.trim().toLowerCase(),password=accountPassword.value
+ const register=event.submitter?.value==='register'
+ if(!/^[a-z0-9_-]{4,32}$/.test(name)||password.length<12)throw Error('账号用 4–32 位英文字母、数字、横线或下划线，密码至少 12 位')
+ cloudStatus.textContent=register?'正在注册…':'正在登录…'
+ const enc=new TextEncoder()
+ const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits'])
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode('tidal-v1:'+name),iterations:600000,hash:'SHA-256'},material,256)
+ const proof=Array.from(new Uint8Array(bits),v=>v.toString(16).padStart(2,'0')).join('')
+ const result=await cloudApi(register?'register':'login',{name,proof})
+ accountPassword.value=''
+ bearer=result.token;sessionStorage.setItem('tidalSession',bearer)
+ cloudSync=false;cloudRecord=null
+ await readCloudSave()
+})
+
 function cloudOperation(operation){
  return async event=>{
  event?.preventDefault()
  if(cloudBusy)return
  cloudBusy=true
- try{await operation()}catch(error){cloudSync=false;cloudStatus.textContent=error.message||'云存档操作失败，请重试'}
+ try{await operation(event)}catch(error){if(cloudSync)say('云存档同步暂停，请打开云存档检查');cloudSync=false;cloudStatus.textContent=error.message||'云存档操作失败，请重试'}
  finally{cloudBusy=false}
  }
 }
@@ -2877,38 +2935,6 @@ function cloudSaveSummary(payload){
  const ownedCount=Object.values(payload.owned).reduce((sum,count)=>sum+count,0)
  return payload.bank+' 金 · '+ownedCount+' 件库内及已装模块 · '+payload.ship.length+' 件当前布局部件 · '+(1+(payload.parked||[]).filter(Boolean).length)+' 个飞船布局'
 }
-async function readCloudSave(){
- const state=await cloudApi('state')
- cloudSession=state.signedIn
- cloudEmailForm.hidden=cloudSession
- cloudOtpForm.hidden=cloudSession||!otpAttempt
- cloudActions.hidden=!cloudSession
- if(!cloudSession){cloudSync=false;cloudRecord=null;cloudStatus.textContent='验证邮箱后可上传或恢复。';return}
- if(cloudRecord?.revision!==state.record?.revision)cloudSync=false
- cloudRecord=state.record
- cloudRestore.disabled=!cloudRecord
- cloudStatus.textContent='本机 '+bank+' 金 · '+(cloudRecord?'云端 '+cloudSaveSummary(cloudRecord.payload)+' · '+new Date(cloudRecord.updated_at).toLocaleString():'还没有云存档')
-}
-menuCloud.onclick=cloudOperation(async ()=>{
- menuPage(cloudPanel)
- await readCloudSave()
-})
-cloudEmailForm.onsubmit=cloudOperation(async ()=>{
- cloudStatus.textContent='正在请求验证码…'
- const email=cloudEmail.value.trim().toLowerCase()
- const {id}=await cloudApi('send',{email})
- otpAttempt={id,email}
- cloudOtpForm.hidden=false
- cloudStatus.textContent='验证码已发送，请查看邮箱。'
-})
-cloudOtpForm.onsubmit=cloudOperation(async ()=>{
- if(!otpAttempt)throw Error('请先重新发送验证码。')
- cloudStatus.textContent='正在验证邮箱…'
- await cloudApi('verify',{...otpAttempt,code:cloudOtp.value.trim()})
- otpAttempt=null;cloudOtp.value=''
- cloudStatus.textContent='邮箱已验证，正在读取存档…'
- await readCloudSave()
-})
 async function writeCloudSave(){
  if(stale||blocked||!saveOk)throw Error('请先恢复本机存档，再同步云端。')
  const payload=JSON.parse(JSON.stringify(currentCloudPayload()))
@@ -2922,8 +2948,11 @@ async function writeCloudSave(){
 }
 function queueCloudSave(){
  if(!cloudSync||cloudBusy||JSON.stringify(currentCloudPayload())===syncedPayload)return
- clearTimeout(cloudTimer)
- cloudTimer=setTimeout(cloudOperation(writeCloudSave),1200)
+ if(cloudTimer)return
+ cloudTimer=setTimeout(()=>{
+  cloudTimer=null
+  if(cloudSync&&!cloudBusy&&JSON.stringify(currentCloudPayload())!==syncedPayload)cloudOperation(writeCloudSave)()
+ },1800)
 }
 cloudUpload.onclick=cloudOperation(async ()=>{
  if(!edit||draftBase)throw Error('请回到船坞并保存或放弃改装后再上传。')
@@ -2941,7 +2970,7 @@ function validParkedDesigns(record){
 }
 cloudRestore.onclick=cloudOperation(async ()=>{
  if(!edit||draftBase||!currentTab())throw Error('请在船坞结束改装后再恢复。')
- const record=cloudRecord?.payload
+ const record=structuredClone(cloudRecord?.payload)
  if(!validRecord(record)||!validCloudDesign(record)||!validParkedDesigns(record))throw Error('云存档格式无效')
  if(!confirm('用云端的 '+record.bank+' 金、模块和飞船替换本机进度？'))return
  cloudSync=false
@@ -2951,14 +2980,14 @@ cloudRestore.onclick=cloudOperation(async ()=>{
  }else cosmos=loadCosmos(record.cosmos)
  if(!net)for(let i=0;i<5;i++)overrides.delete(9000+i)
  sector=''
- bank=record.bank;owned=record.owned;ship=record.ship;model=record.model;readHangar(record);manual=false
+ bank=record.bank;owned=record.owned;ship=record.ship;model=record.model;seenFleet=true;readHangar(record);manual=false
  calc();ui()
  if(!saveOk)throw Error('恢复后写入本机失败。')
  syncedPayload=JSON.stringify(currentCloudPayload());cloudSync=true
  cloudStatus.textContent='已恢复云存档 · '+cloudSaveSummary(currentCloudPayload())
 })
 cloudLogout.onclick=cloudOperation(async ()=>{
- cloudSync=false;clearTimeout(cloudTimer)
+ cloudSync=false;clearTimeout(cloudTimer);cloudTimer=null
  await cloudApi('logout',{})
  await readCloudSave()
 })
