@@ -1,5 +1,8 @@
-<!doctype html><html lang=zh><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>潮汐船坞 · TIDAL</title>
+<!doctype html><html lang=zh class="booting"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>潮汐船坞 · TIDAL</title>
 <style>
+html.booting{background:#020610}
+html.booting body{visibility:hidden}
+
 *{box-sizing:border-box}body{margin:0;background:#060f1b;color:#e4f4fa;font:15px "Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}canvas{position:absolute}header,footer,aside,section,article{position:absolute}header{top:4%;left:4%;font:bold 24px "Microsoft YaHei";letter-spacing:4px}small,b{font:12px Consolas,monospace;color:#80acbd;letter-spacing:2px}strong{color:#67f7da}section{right:4%;top:5%;text-align:right;line-height:2}aside{left:4%;top:50%;transform:translateY(-50%);width:164px}button{display:block;color:inherit;background:#0a1c2de6;border:1px solid #274455;padding:12px;margin:7px 0;cursor:pointer;font:inherit;width:100%;text-align:left;border-radius:5px}button:hover,.on{color:#74ffe1;border-color:#63e7cb;background:#103738}i{display:inline-block;width:36px;text-align:center;font:22px Consolas;vertical-align:middle}footer{bottom:4%;left:4%;right:4%;display:flex;justify-content:space-between;align-items:center;color:#aac8d4;font-size:14px}#go{background:#70f3d3;color:#052621;width:184px;font-weight:bold;text-align:center;font-size:17px}article{left:50%;top:6%;transform:translateX(-50%);text-align:center;color:#78f4d8;line-height:2}#msg{position:absolute;bottom:17%;width:100%;text-align:center;pointer-events:none;color:#ffbc68}#stats{margin-top:20px;line-height:2.3} @media(max-width:850px){aside{width:115px}button{padding:6px}small{display:none}footer{font-size:12px}header{font-size:17px}}
 [hidden]{display:none!important}body.flying header{left:62px}body.flying footer{pointer-events:none}body.flying #flightHud{pointer-events:none}aside{max-height:71vh;overflow:auto;scrollbar-width:thin;width:178px}aside button{padding:7px;margin:4px 0}aside .sub{font-size:13px;padding:7px 10px;border-left:3px solid #408681}aside span{float:right;font:12px Consolas;color:#a3c9d6}article,#stats,header{pointer-events:none}#stats{font-size:14px} @media(max-width:850px){aside{left:1%;width:145px}footer{max-width:95%}}aside{width:202px}aside .sub{font-size:13px}aside span{letter-spacing:0}#mission{background:#061320bf;padding:3px 12px;border-radius:6px}#msg{background:#051120ba;font-size:17px;z-index:3}#stats{line-height:1.8} @media(max-width:850px){aside{width:158px}#mission{max-width:40%;font-size:12px}}
 #pad,#zoomPad{display:none}
@@ -129,6 +132,11 @@ body.flying #full{left:50%;right:auto;transform:translateX(-50%);bottom:max(8px,
 #destination{bottom:70px;width:min(290px,80%)}#destination button{display:inline-block;width:auto;margin:4px}
 #destination button[hidden]{display:none}
 #weapons:has(button:nth-child(7)){--key:clamp(38px,11vmin,60px)}
+aside button.category{background:#203d5a;border-color:#416787;color:#eff9ff;font-weight:700}
+aside button.category:is(.on,:hover){background:#86d7ff;border-color:#c2eeff;color:#05243a}
+aside button.category.on i{color:inherit!important}
+aside button.sub{background:#071726;border-color:#193346;border-left:3px solid #447b99;color:#bad3e4;margin-left:6%;width:94%}
+aside button.sub:is(.on,:hover){background:#103c39;border-left-color:#64ffce;color:#8fffdc}
 #ignition[open]{display:grid;place-items:center;position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;overflow:hidden;background:radial-gradient(ellipse at 50% 43%,#103a53,#041324 45%,#020610 84%);color:#e9ffff;animation:depart 2s ease-in both}
 #ignition::backdrop{background:transparent}
 #ignition canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -170,7 +178,7 @@ body.flying #full{left:50%;right:auto;transform:translateX(-50%);bottom:max(8px,
  <path d="M120 83L125 110 120 116 115 110Z" fill="#ffce76"/>
 </svg>
 <strong>潮汐船坞</strong>
-<div class="credit">Game Designed by 小澈&amp; RAYTOR &amp;GPT</div>
+<div class="credit">Game Designed by 小澈 &amp; RAYTOR &amp; GPT</div>
 </div>
 </dialog>
 <div id="binDrop" hidden>🗑　回收零件</div><div id="infoCard" hidden></div>
@@ -197,7 +205,7 @@ body.flying #full{left:50%;right:auto;transform:translateX(-50%);bottom:max(8px,
 <form id="cloudOtpForm" hidden><input id="cloudOtp" required inputmode="numeric" autocomplete="one-time-code" aria-label="邮箱验证码" placeholder="验证码"><button>验证邮箱</button></form>
 <div id="cloudActions" hidden><button id="cloudUpload">上传本机存档</button><button id="cloudRestore">恢复云存档</button><button id="cloudLogout">退出云存档</button></div>
 </section>
-<section id="menuGuide" hidden><p>拖动列表中的 ⠿ 到网格。已装部件先点选，再点旋转或拖动，拖回装备栏或回收站拆除。青点与橙点对齐并出现绿环代表吸附，推进器可贴合斜面。黄色悬空件可保存，出航退回库存。</p><p>W 推进，A / D 转向，S 倒飞，Z / X 横移，Shift 制动，B 返航。手机使用摇杆和武器键。采矿后回基地入库。</p><p>点击小地图再选目标导航。曲率跳跃会在起点留下永久黑洞。环城星有可摧毁的楼房、高炮和电视塔。红色敌对，绿色中立，受击后全星反击。建筑摧毁后掉落金币，现实时间 30 分钟后独立重建。⚠ 标记世界首领，青色中立舰受击后反击。</p><p>合作或对抗每房最多五人。G 开关护盾，流星锤自动工作，J 加农炮、K 德拉斯炮、L 二向箔。</p></section>
+<section id="menuGuide" hidden><p>拖动列表中的 ⠿ 到网格。已装部件先点选，再点旋转或拖动，拖回装备栏或回收站拆除。青点与橙点对齐并出现绿环代表吸附，所有部件均可按 R 旋转 45°，贴合斜面。黄色悬空件可保存，出航退回库存。</p><p>W 推进，A / D 差动转向（至少两台推进器，左右转需要相应方向的力矩），S 倒飞，Z / X 横移，Shift 制动，B 返航。手机使用摇杆和武器键。采矿后回基地入库。</p><p>点击小地图再选目标导航。曲率跳跃会在起点留下永久黑洞。环城星有可摧毁的楼房、高炮和电视塔。红色敌对，绿色中立，受击后全星反击。建筑摧毁后掉落金币，现实时间 30 分钟后独立重建。⚠ 标记世界首领，青色中立舰受击后反击。</p><p>合作或对抗每房最多五人。G 开关护盾，流星锤自动工作，J 加农炮、K 德拉斯炮、L 二向箔。</p></section>
 <button id="menuBack" hidden>返回主菜单</button><button id="menuResume" hidden>返回游戏</button>
 </dialog><dialog id="lobby" style="width:min(92vw,440px);max-height:88vh;background:#0a2033;color:#ecfbff;border:1px solid #4c918c;border-radius:14px;padding:22px">
 <h2 style="margin:0">共享宇宙</h2><p id="roomInfo"></p>
@@ -360,7 +368,7 @@ function battleSound(kind,source){
 }
 function thrustSound(){
  if(!engine)return
- let amt=edit||wreck||keys.ShiftLeft?0:pilot?Math.min(1,hypot(vx,vy)/290):lit.size?1:hypot(joyX,joyY)
+ let amt=edit||wreck||keys.ShiftLeft?0:pilot?Math.min(1,hypot(vx,vy)/290):lit.size?1:0
  let load=Math.min(1,hypot(fx,fy)/4)
  engineVolume.gain.setTargetAtTime(amt*(.16+.23*load),soundCtx.currentTime,.12)
  engine.playbackRate.setTargetAtTime(.68+amt*.34+.19*load,soundCtx.currentTime,.14)
@@ -689,7 +697,7 @@ function footprint(u,v,t=type,k=choice[t],d=dir){
 }
 function same(p,q){return p===q||p?.g&&p.g===q?.g}
 const half=p=>p?.t==2&&(p.k==3||p.k==7&&p.i==p.j)
-let ports=[],banks={},lit=new Set()
+let ports=[],banks={},drives=[],lit=new Set()
 const epsilon=1e-6
 function turn(u,v,d){
  let angle=d*T/4
@@ -778,7 +786,7 @@ function connected(list){
 function placement(q,u,v,lockDirection=false){
  let best=Infinity,result=null
  q.snap=null
- let steps=q.t===1&&!lockDirection?8:1
+ let steps=!lockDirection?8:1
  for(let i=0;i<steps;i++){
   let d=(q.d+i/2)%4
   let shape=footprint(0,0,q.t,q.k,d)
@@ -809,15 +817,23 @@ function calc(preview=false){
 
  m=cx=cy=fx=fy=tau=I=0
  for(let p of ship){let k=p.k==1&&p.t==1&&!p.count?1:weights[p.t][p.k]/(p.count||1);if(p.t==2&&p.k==7)k=half(p)?.75:1.5
- p.mass=k;p.dx=half(p)?[-1,-1,1,1][p.d]/6:0;p.dy=half(p)?[1,-1,-1,1][p.d]/6:0
+ p.mass=k;[p.dx,p.dy]=half(p)?turn(-1/6,1/6,p.d):[0,0]
  m+=k;cx+=k*(p.u+p.dx);cy+=k*(p.v+p.dy)}
  cx/=m;cy/=m
- for(let {u,v,t,d,k,count,mass,dx,dy} of ship){I+=mass*((u+dx-cx)**2+(v+dy-cy)**2+(dx?1/9:1/6))
+ let groups=new Map()
+ for(let part of ship){
+ let {u,v,t,d,k,count,mass,dx,dy}=part
+ I+=mass*((u+dx-cx)**2+(v+dy-cy)**2+(dx||dy?1/9:1/6))
  if(t===1){
   let scale=count?[8/15,2,6.4,8][k]/count:[8/15,1,2.4][k]
   let [f,g]=turn(0,-scale,d),bank=banks[engineKey(d)]
-  bank[0]+=f;bank[1]+=g;bank[2]+=(u-cx)*g-(v-cy)*f
+  let id=part.g||part, moment=(u-cx)*g-(v-cy)*f
+  if(!groups.has(id))groups.set(id,{id,code:engineKey(d),f:0,g:0,moment:0})
+  let drive=groups.get(id)
+  drive.f+=f;drive.g+=g;drive.moment+=moment
+  bank[0]+=f;bank[1]+=g;bank[2]+=moment
  }}
+ drives=[...groups.values()]
  ;[fx,fy,tau]=banks.KeyW
  limit=ship.reduce((n,p)=>n+(p.t==5&&!p.i&&!p.j?[100,500,1000,5000][p.k]:0),0)||50
  inventory();draftUI();if(!preview)persist()
@@ -870,13 +886,13 @@ tools.insertBefore(saveBuild,discardBuild)
 btn('⊹　适应全船',resize)
 let rot=btn('',()=>{
  if(drag){
-  drag.d=(drag.d+(drag.t===1?.5:1))%4
+  drag.d=(drag.d+.5)%4
   drag.lockDirection=true
   drag.cells=placement(drag,mx+localX,my+localY,true)
   return
  }
  if(selectedPart)return rotatePart(selectedPart)
- dir=(dir+(type===1?.5:1))%4
+ dir=(dir+.5)%4
  ui()
 })
 let net=null,peers=[],sending=false,lastNet=0,packetNo=0,actions=[],roomPorts=new Map(),netDamage=new Map(),sharedClock=0,updatedAt=0
@@ -1207,7 +1223,7 @@ function ui(){
  for(let {b,t,k} of subs){b.hidden=type!=t;b.className='sub'+(choice[t]==k?' on':'')}
  buttons.forEach((b,i)=>{
   let active=type===[1,2,3,5,4][i]
-  b.classList.toggle('on',active)
+  b.classList.toggle('category',i<4);b.classList.toggle('on',active)
   if(i<4)b.lastChild.nodeValue=b.lastChild.nodeValue.replace(/[⌄⌃]/,active?'⌃':'⌄')
  })
  updateRotationLabel()
@@ -1220,10 +1236,10 @@ let localX=0,localY=0
 function updateRotationLabel(){
  let engine=(selectedPart?.t??type)===1
  let d=selectedPart?.d??dir
- rot.textContent='R　旋转 '+(engine?'45° 喷口':'90° ')+'↑↗→↘↓↙←↖'[(d*2+(engine?4:0))%8]
+ rot.textContent='R　旋转 '+(engine?'45° 喷口':'45° ')+'↑↗→↘↓↙←↖'[(d*2+(engine?4:0))%8]
 }
 function rotatePart(p){
- let d=(p.d+(p.t===1?.5:1))%4
+ let d=(p.d+.5)%4
  let dx=((p.cols||1)-1)/2,dy=((p.rows||1)-1)/2*(p.t===3?-1:1)
  let [i,j]=turn(dx,dy,p.d)
  let [h,k]=turn(dx,dy,d)
@@ -2135,6 +2151,7 @@ go.onclick=()=>{
   }
   say('悬空部件已退回库存')
  }
+ if(edit&&drives.length<2)say("单推进器只能直行，无法转向")
  if(edit&&hypot(fx,fy)<.01)return say('请安装至少一个能向前推进的引擎')
  if(edit&&ship.some(p=>p.t==3&&(p.count||1)<lengths[p.k]))return say('红色旧武器空间不足，请旋转重装或拆除')
 
@@ -2462,6 +2479,24 @@ function beginPilot(){
  pilot=b;nav=true;keys={};vx=vy=w=0
  say('自动返航 · '+b.name+' · 手动操纵可取消')
 }
+// Mix translation and differential steering once per physical engine.
+function driveShip(dt,powers,steer){
+ lit.clear()
+ let f=0,g=0,moment=0
+ if(drives.length<2)steer=0
+ for(let drive of drives){
+  let power=powers[drive.code]||0
+  let alignment=drive.moment*steer
+  if(alignment>epsilon)power=Math.max(power,Math.abs(steer))
+  else if(alignment< -epsilon)power*=1-Math.abs(steer)
+  if(power<=epsilon)continue
+  lit.add(drive.id)
+  f+=power*drive.f;g+=power*drive.g;moment+=power*drive.moment
+ }
+ w+=((drives.length>1?1500*moment/(22*I):0)-2*w)*dt
+ a+=w*dt
+ return [f,g]
+}
 function steerHome(dt){
  let p=route[0],d=dist(p)
  if(d<5){
@@ -2479,7 +2514,11 @@ function steerHome(dt){
  let dx=(p.x-x)/d,dy=(p.y-y)/d
  let delta=Math.atan2(dy,dx)-Math.atan2(fy,fx)-a
  let turn=Math.atan2(sin(delta),cos(delta))
- a+=Math.sign(turn)*Math.min(Math.abs(turn),4.5*dt)
+ let command=Math.max(-1,Math.min(1,turn*2.4-w*.75))
+ if(Math.abs(turn)>.05&&(drives.length<2||!drives.some(e=>e.moment*turn>epsilon))){
+  cancelPilot();vx=vy=0;lit.clear();say('转向力矩不足 · 请调整推进器布局');return
+ }
+ driveShip(dt,{KeyW:Math.max(0,cos(turn))},command)
  let speed=Math.min(390,hypot(vx,vy)+dt*320,Math.sqrt(800*d))*Math.max(0,cos(turn))
  vx=dx*speed;vy=dy*speed;x+=vx*dt;y+=vy*dt
 }
@@ -2497,20 +2536,16 @@ function step(dt){
  else{
  let steering=throttle>.12?Math.max(-1,Math.min(1,err*2.4-w*.54)):0
  let brakeOn=keys.ShiftLeft||keys.ShiftRight
- let f=0,g=0,moment=0
- lit.clear()
- for(let [code,bank] of Object.entries(banks)){
-  let power=keys[code]?1:0
-  if(throttle>.12){
-   if(code==='KeyW')power=Math.max(power,throttle*cos(err))
-   if(code==='KeyS'&&banks.KeyS[1]>0&&cos(err)<-.65){power=-throttle*cos(err);steering=0}
-   if(Math.abs(cos(err))<.32&&code===(sin(err)>0?'KeyX':'KeyZ')&&bank[0]){power=throttle;steering=0}
-  }
-  if(!power||brakeOn)continue
-  lit.add(code)
-  f+=power*bank[0];g+=power*bank[1];moment+=power*bank[2]
+ let powers={}
+ for(let code of Object.keys(banks))powers[code]=keys[code]?1:0
+ if(throttle>.12){
+  let forward=cos(err),side=sin(err)>0?'KeyX':'KeyZ'
+  powers.KeyW=Math.max(powers.KeyW,throttle*forward)
+  if(forward<-.65&&banks.KeyS[1]>0){powers.KeyS=-throttle*forward;steering=0}
+  if(Math.abs(forward)<.32&&banks[side][0]){powers[side]=throttle;steering=0}
  }
- w+=(1500*moment/(22*I)+8*(steering+(+!!keys.KeyD)-(+!!keys.KeyA))-2*w)*dt;a+=w*dt
+ if(keys.KeyD||keys.KeyA)steering=Number(!!keys.KeyD)-Number(!!keys.KeyA)
+ let [f,g]=brakeOn?driveShip(dt,{},0):driveShip(dt,powers,steering)
  vx+=1500*(f*cos(a)-g*sin(a))/m*dt;vy+=1500*(g*cos(a)+f*sin(a))/m*dt
  let k=Math.min(Math.exp(-(brakeOn?4:.045)*dt),540/(hypot(vx,vy)||1));vx*=k;vy*=k;x+=vx*dt;y+=vy*dt
  }
@@ -2586,7 +2621,7 @@ function part(p,s){
     let u=(j-(width-1)/2)*52/width,l=23/width
     poly([[u-l*.62,14],[u+l*.62,14],[u+l,30],[u-l,30]],'#172533','#9aafb8')
     box(u-l,27,l*2,4,f)
-    if(!edit&&s===22&&ship.includes(p)&&(pilot?engineKey(p.d)==='KeyW':lit.has(engineKey(p.d)))){
+    if(!edit&&s===22&&ship.includes(p)&&lit.has(p.g||p)){
      poly([[u-l,31],[u+l,31],[u,32+(30+random()*32)/height]],f)
      poly([[u-l*.6,31],[u+l*.6,31],[u,32+27/height]],'white')
     }
@@ -2896,7 +2931,7 @@ cloudUpload.onclick=cloudOperation(async ()=>{
  await writeCloudSave()
 })
 function validCloudDesign(record){
- return Array.isArray(record?.ship)&&record.ship[0]?.t===0&&!(record.ship.length>1600||!record.ship.every(p=>p&&Number.isFinite(p.u)&&Number.isFinite(p.v)&&Math.max(Math.abs(p.u),Math.abs(p.v))<=2000&&Number.isInteger(p.t)&&Number.isInteger(p.k)&&Number.isInteger(p.d*(p.t===1?2:1))&&p.d>=0&&p.d<4&&(p.t===0&&p.k===0||prices[p.t]?.[p.k]>0))||!Number.isInteger(record.model)||record.model< -1||record.model>=blueprints.length)
+ return Array.isArray(record?.ship)&&record.ship[0]?.t===0&&!(record.ship.length>1600||!record.ship.every(p=>p&&Number.isFinite(p.u)&&Number.isFinite(p.v)&&Math.max(Math.abs(p.u),Math.abs(p.v))<=2000&&Number.isInteger(p.t)&&Number.isInteger(p.k)&&Number.isInteger(p.d*2)&&p.d>=0&&p.d<4&&(p.t===0&&p.k===0||prices[p.t]?.[p.k]>0))||!Number.isInteger(record.model)||record.model< -1||record.model>=blueprints.length)
 }
 function validParkedDesigns(record){
  if(record.parked===undefined)return true
@@ -2961,6 +2996,7 @@ function launchIntro(){
  dialog.addEventListener('animationend',e=>{if(e.target===dialog)finish()})
  dialog.addEventListener('cancel',e=>{e.preventDefault();finish()})
  dialog.showModal()
+ document.documentElement.classList.remove('booting')
  requestAnimationFrame(streaks)
  setTimeout(finish,2100)
 }

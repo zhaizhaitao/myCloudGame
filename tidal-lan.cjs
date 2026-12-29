@@ -85,7 +85,7 @@ function state(s,old){
  p.u=num(q.u,2000)
  p.v=num(q.v,2000)
  p.d=num(q.d,4)
- if(!Number.isInteger(p.d*(p.t===1?2:1))||p.d<0||p.d>=4)throw Error()
+ if(!Number.isInteger(p.d*2)||p.d<0||p.d>=4)throw Error()
  p.cols=Math.min(4,p.cols)
  return p
  }):old?.ship||[]
