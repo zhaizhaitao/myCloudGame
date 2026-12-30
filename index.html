@@ -124,6 +124,15 @@ body.turned{position:fixed;left:0;top:0;width:var(--wideW);height:var(--wideH);t
 .touch:not(.flying) #full{bottom:max(104px,calc(env(safe-area-inset-bottom) + 90px))}
 body.flying #full{left:50%;right:auto;transform:translateX(-50%);bottom:max(8px,env(safe-area-inset-bottom))}
 #menuAccess{position:absolute;top:9px;left:205px;z-index:7;width:auto;margin:0;padding:11px 18px;font-size:16px}.touch:not(.flying) #menuAccess{top:auto;bottom:57px;left:auto;right:12px}
+
+#gameMenu #cloudEmailForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin:12px 0}
+#gameMenu #cloudEmailForm label{display:block;min-width:0;text-align:left;font-size:14px;color:#a7cadd;margin:0;line-height:1.6}
+#cloudEmailForm input{display:block;width:100%;min-width:0;margin-top:5px;padding:10px 8px;border-radius:6px;border:1px solid #395c70;background:#061524;color:#effaff;font-size:16px}
+#cloudEmailForm input::placeholder{font-size:13px;color:#9ebacb}
+#cloudEmailForm input:focus{outline:2px solid #6cead6;outline-offset:1px}
+#gameMenu #cloudEmailForm button{width:min(100%,112px);min-height:42px;padding:6px;margin:0;justify-self:center;text-align:center;font-size:15px;font-weight:bold;border-color:#58cbb9;color:#83f5de;background:#103036}
+#gameMenu #cloudEmailForm button[value=login]{background:#70efd2;color:#06232a}
+#gameMenu #cloudEmailForm button:hover{filter:brightness(1.15)}
 </style>
 <style>
 #binDrop,#infoCard,#destination{position:absolute;z-index:20;padding:12px;border:1px solid #67ebce;background:#06192ef5;border-radius:12px;color:#dcfffa;font:14px/1.6 sans-serif;left:50%;transform:translateX(-50%);text-align:center}
@@ -202,9 +211,9 @@ aside button.sub:is(.on,:hover){background:#103c39;border-left-color:#64ffce;col
 <section id="cloudPanel" hidden>
 <p id="cloudStatus" role="status"></p>
 <form id="cloudEmailForm">
-<input id="accountName" autocomplete="username" aria-label="账号" placeholder="账号 · 4–32 位字母或数字" required maxlength="32">
-<input id="accountPassword" type="password" required minlength="12" maxlength="128" autocomplete="current-password" aria-label="密码" placeholder="密码 · 至少 12 位">
-<button value="login">登录</button><button value="register">注册新账号</button></form>
+<label>账号<input id="accountName" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="4–32 位" required maxlength="32"></label>
+<label>密码<input id="accountPassword" type="password" required minlength="6" maxlength="128" autocomplete="current-password" placeholder="至少 6 位"></label>
+<button value="login">登录</button><button value="register">注册</button></form>
 <div id="cloudActions" hidden><button id="cloudUpload">上传本机存档</button><button id="cloudRestore">恢复云存档</button><button id="cloudLogout">退出云存档</button></div>
 </section>
 <section id="menuGuide" hidden><p>拖动列表中的 ⠿ 到网格。已装部件先点选，再点旋转或拖动，拖回装备栏或回收站拆除。青点与橙点对齐并出现绿环代表吸附，所有部件均可按 R 旋转 45°，贴合斜面。黄色悬空件可保存，出航退回库存。</p><p>W 推进，A / D 差动转向（至少两台推进器，左右转需要相应方向的力矩），S 倒飞，Z / X 横移，Shift 制动，B 返航。手机使用摇杆和武器键。采矿后回基地入库。</p><p>点击小地图再选目标导航。曲率跳跃会在起点留下永久黑洞。环城星有可摧毁的楼房、高炮和电视塔。红色敌对，绿色中立，受击后全星反击。建筑摧毁后掉落金币，现实时间 30 分钟后独立重建。⚠ 标记世界首领，青色中立舰受击后反击。</p><p>合作或对抗每房最多五人。G 开关护盾，流星锤自动工作，J 加农炮、K 德拉斯炮、L 二向箔。</p></section>
@@ -2896,7 +2905,7 @@ async function readCloudSave(){
  cloudSession=state.signedIn
  cloudEmailForm.hidden=cloudSession
  cloudActions.hidden=!cloudSession
- if(!cloudSession){cloudSync=false;cloudRecord=null;cloudStatus.textContent='登录只用于云存档。请保管好密码，暂不支持找回。';return}
+ if(!cloudSession){cloudSync=false;cloudRecord=null;cloudStatus.textContent='登录只用于云存档。密码可用纯数字，建议混合字母。暂不支持找回。';return}
  if(cloudRecord?.revision!==state.record?.revision)cloudSync=false
  cloudRecord=state.record
  cloudRestore.disabled=!cloudRecord
@@ -2909,7 +2918,7 @@ menuCloud.onclick=cloudOperation(async()=>{
 cloudEmailForm.onsubmit=cloudOperation(async event=>{
  const name=accountName.value.trim().toLowerCase(),password=accountPassword.value
  const register=event.submitter?.value==='register'
- if(!/^[a-z0-9_-]{4,32}$/.test(name)||password.length<12)throw Error('账号用 4–32 位英文字母、数字、横线或下划线，密码至少 12 位')
+ if(!/^[a-z0-9_-]{4,32}$/.test(name)||password.length<6)throw Error('账号用 4–32 位英文字母、数字、横线或下划线，密码至少 6 位，支持纯数字')
  cloudStatus.textContent=register?'正在注册…':'正在登录…'
  const enc=new TextEncoder()
  const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits'])
